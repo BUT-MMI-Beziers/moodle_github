@@ -48,6 +48,11 @@ $string['linksuccess'] = 'GitHub account linked successfully';
 $string['linkerror'] = 'Error linking GitHub account';
 $string['unlinksuccess'] = 'GitHub account unlinked successfully';
 
+// Profile page
+$string['linkgithubaccount'] = 'Link GitHub account';
+$string['managegithubaccount'] = 'Manage GitHub account';
+$string['githubaccountlinked'] = 'GitHub account (linked)';
+
 // Errors
 $string['error:noclientid'] = 'GitHub App Client ID not configured';
 $string['error:noclientsecret'] = 'GitHub App Client Secret not configured';
