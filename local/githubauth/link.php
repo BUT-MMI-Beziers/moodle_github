@@ -60,16 +60,112 @@ echo $OUTPUT->header();
 $token = token_manager::get_token($USER->id);
 
 if ($token) {
-    // Account is linked
-    echo html_writer::tag('p', get_string('accountlinked', 'local_githubauth'));
-    echo html_writer::tag('p', get_string('linkedas', 'local_githubauth', $token->githubusername));
+    // Account is linked - get GitHub user information
+    $api = token_manager::get_api_for_user($USER->id);
+    $githubuser = $api ? $api->get_user() : null;
 
-    // Unlink button
-    $unlinkurl = new moodle_url('/local/githubauth/link.php', [
-        'unlink' => 1,
-        'sesskey' => sesskey()
-    ]);
-    echo $OUTPUT->single_button($unlinkurl, get_string('unlinkaccount', 'local_githubauth'), 'post');
+    if ($githubuser) {
+        // Display GitHub profile card
+        echo html_writer::start_div('card mb-3');
+        echo html_writer::start_div('card-body');
+
+        // Profile header with avatar
+        echo html_writer::start_div('d-flex align-items-center mb-3');
+        if (!empty($githubuser->avatar_url)) {
+            echo html_writer::img($githubuser->avatar_url, $githubuser->login, [
+                'class' => 'rounded-circle mr-3',
+                'width' => '80',
+                'height' => '80'
+            ]);
+        }
+
+        echo html_writer::start_div('flex-grow-1');
+        echo html_writer::tag('h4', $githubuser->name ?? $githubuser->login, ['class' => 'mb-1']);
+        echo html_writer::tag('p', '@' . $githubuser->login, ['class' => 'text-muted mb-1']);
+        if (!empty($githubuser->bio)) {
+            echo html_writer::tag('p', s($githubuser->bio), ['class' => 'mb-0']);
+        }
+        echo html_writer::end_div(); // flex-grow-1
+        echo html_writer::end_div(); // d-flex
+
+        // Additional info
+        $infoitems = [];
+        if (!empty($githubuser->location)) {
+            $infoitems[] = html_writer::tag('span',
+                html_writer::tag('i', '', ['class' => 'fa fa-map-marker']) . ' ' . s($githubuser->location),
+                ['class' => 'mr-3']
+            );
+        }
+        if (!empty($githubuser->company)) {
+            $infoitems[] = html_writer::tag('span',
+                html_writer::tag('i', '', ['class' => 'fa fa-building']) . ' ' . s($githubuser->company),
+                ['class' => 'mr-3']
+            );
+        }
+        if (!empty($githubuser->public_repos)) {
+            $infoitems[] = html_writer::tag('span',
+                html_writer::tag('i', '', ['class' => 'fa fa-code']) . ' ' .
+                get_string('publicrepos', 'local_githubauth', $githubuser->public_repos),
+                ['class' => 'mr-3']
+            );
+        }
+
+        if (!empty($infoitems)) {
+            echo html_writer::tag('div', implode(' ', $infoitems), ['class' => 'text-muted mb-3']);
+        }
+
+        // Action buttons
+        echo html_writer::start_div('mt-3');
+
+        // View profile on GitHub button
+        if (!empty($githubuser->html_url)) {
+            echo html_writer::link(
+                $githubuser->html_url,
+                get_string('viewongithub', 'local_githubauth'),
+                [
+                    'class' => 'btn btn-secondary mr-2',
+                    'target' => '_blank',
+                    'rel' => 'noopener noreferrer'
+                ]
+            );
+        }
+
+        // Configure app on GitHub button
+        $installationsurl = 'https://github.com/settings/installations';
+        echo html_writer::link(
+            $installationsurl,
+            get_string('configureapp', 'local_githubauth'),
+            [
+                'class' => 'btn btn-primary',
+                'target' => '_blank',
+                'rel' => 'noopener noreferrer'
+            ]
+        );
+
+        echo html_writer::end_div(); // mt-3
+
+        echo html_writer::end_div(); // card-body
+        echo html_writer::end_div(); // card
+
+        // Success message
+        echo $OUTPUT->notification(get_string('accountlinked', 'local_githubauth'), 'success');
+    } else {
+        // Fallback if API call fails
+        echo html_writer::tag('p', get_string('accountlinked', 'local_githubauth'));
+        echo html_writer::tag('p', get_string('linkedas', 'local_githubauth', $token->githubusername));
+
+        // Configure app button as fallback
+        $installationsurl = 'https://github.com/settings/installations';
+        echo html_writer::link(
+            $installationsurl,
+            get_string('configureapp', 'local_githubauth'),
+            [
+                'class' => 'btn btn-primary',
+                'target' => '_blank',
+                'rel' => 'noopener noreferrer'
+            ]
+        );
+    }
 } else {
     // Account is not linked
     echo html_writer::tag('p', get_string('accountnotlinked', 'local_githubauth'));

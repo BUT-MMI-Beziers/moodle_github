@@ -57,6 +57,11 @@ $string['linkgithubaccount'] = 'Install GitHub App';
 $string['managegithubaccount'] = 'Manage GitHub App';
 $string['githubaccountlinked'] = 'GitHub App (installed)';
 
+// GitHub profile display
+$string['viewongithub'] = 'View on GitHub';
+$string['configureapp'] = 'Configure App';
+$string['publicrepos'] = '{$a} public repositories';
+
 // Errors
 $string['error:noclientid'] = 'GitHub App Client ID not configured';
 $string['error:noclientsecret'] = 'GitHub App Client Secret not configured';
