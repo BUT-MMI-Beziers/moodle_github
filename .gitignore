@@ -1,0 +1,22 @@
+# Moodle specific
+config.php
+**/cache/
+**/sessions/
+**/temp/
+**/trashdir/
+moodledata/
+
+# IDE
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Backup files
+*.bak
+*~

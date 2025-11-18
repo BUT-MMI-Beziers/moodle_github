@@ -1,0 +1,219 @@
+<?php
+// This file is part of Moodle - http://moodle.org/
+//
+// Moodle is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// Moodle is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with Moodle.  If not, see <http://www.gnu.org/licenses/>.
+
+/**
+ * GitHub API helper class
+ *
+ * @package    local_githubauth
+ * @copyright  2025 Your Name
+ * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
+ */
+
+namespace local_githubauth;
+
+defined('MOODLE_INTERNAL') || die();
+
+require_once($CFG->libdir . '/filelib.php');
+
+/**
+ * GitHub API helper class
+ */
+class github_api {
+
+    /** @var string GitHub API base URL */
+    const API_BASE = 'https://api.github.com';
+
+    /** @var string GitHub OAuth base URL */
+    const OAUTH_BASE = 'https://github.com/login/oauth';
+
+    /** @var string Access token */
+    private $accesstoken;
+
+    /**
+     * Constructor
+     *
+     * @param string $accesstoken OAuth access token
+     */
+    public function __construct($accesstoken = null) {
+        $this->accesstoken = $accesstoken;
+    }
+
+    /**
+     * Get authorization URL for OAuth flow
+     *
+     * @param string $state CSRF protection state
+     * @return string Authorization URL
+     */
+    public static function get_authorization_url($state) {
+        $clientid = get_config('local_githubauth', 'clientid');
+        $callbackurl = new \moodle_url('/local/githubauth/callback.php');
+
+        $params = [
+            'client_id' => $clientid,
+            'redirect_uri' => $callbackurl->out(false),
+            'scope' => 'repo user:email',
+            'state' => $state
+        ];
+
+        return self::OAUTH_BASE . '/authorize?' . http_build_query($params);
+    }
+
+    /**
+     * Exchange authorization code for access token
+     *
+     * @param string $code Authorization code
+     * @return array Token data or false on failure
+     */
+    public static function exchange_code_for_token($code) {
+        $clientid = get_config('local_githubauth', 'clientid');
+        $clientsecret = get_config('local_githubauth', 'clientsecret');
+        $callbackurl = new \moodle_url('/local/githubauth/callback.php');
+
+        $curl = new \curl();
+        $curl->setHeader('Accept: application/json');
+
+        $params = [
+            'client_id' => $clientid,
+            'client_secret' => $clientsecret,
+            'code' => $code,
+            'redirect_uri' => $callbackurl->out(false)
+        ];
+
+        $response = $curl->post(self::OAUTH_BASE . '/access_token', $params);
+
+        if ($curl->error) {
+            return false;
+        }
+
+        $data = json_decode($response, true);
+
+        if (isset($data['access_token'])) {
+            return $data;
+        }
+
+        return false;
+    }
+
+    /**
+     * Get authenticated user information
+     *
+     * @return object|false User data or false on failure
+     */
+    public function get_user() {
+        return $this->api_request('/user');
+    }
+
+    /**
+     * Get user repositories
+     *
+     * @param string $visibility Visibility filter (all, public, private)
+     * @param string $sort Sort by (created, updated, pushed, full_name)
+     * @param int $perpage Results per page
+     * @return array|false Repositories or false on failure
+     */
+    public function get_user_repositories($visibility = 'all', $sort = 'updated', $perpage = 100) {
+        $params = [
+            'visibility' => $visibility,
+            'sort' => $sort,
+            'per_page' => $perpage
+        ];
+
+        return $this->api_request('/user/repos?' . http_build_query($params));
+    }
+
+    /**
+     * Get repository information
+     *
+     * @param string $owner Repository owner
+     * @param string $repo Repository name
+     * @return object|false Repository data or false on failure
+     */
+    public function get_repository($owner, $repo) {
+        return $this->api_request("/repos/{$owner}/{$repo}");
+    }
+
+    /**
+     * Get repository branches
+     *
+     * @param string $owner Repository owner
+     * @param string $repo Repository name
+     * @return array|false Branches or false on failure
+     */
+    public function get_branches($owner, $repo) {
+        return $this->api_request("/repos/{$owner}/{$repo}/branches");
+    }
+
+    /**
+     * Get repository commits
+     *
+     * @param string $owner Repository owner
+     * @param string $repo Repository name
+     * @param string $sha Branch or commit SHA
+     * @param int $perpage Results per page
+     * @return array|false Commits or false on failure
+     */
+    public function get_commits($owner, $repo, $sha = null, $perpage = 30) {
+        $params = ['per_page' => $perpage];
+        if ($sha) {
+            $params['sha'] = $sha;
+        }
+
+        return $this->api_request("/repos/{$owner}/{$repo}/commits?" . http_build_query($params));
+    }
+
+    /**
+     * Make API request
+     *
+     * @param string $endpoint API endpoint
+     * @param string $method HTTP method
+     * @param array $data POST data
+     * @return mixed Response data or false on failure
+     */
+    private function api_request($endpoint, $method = 'GET', $data = null) {
+        if (!$this->accesstoken) {
+            return false;
+        }
+
+        $curl = new \curl();
+        $curl->setHeader([
+            'Authorization: Bearer ' . $this->accesstoken,
+            'Accept: application/vnd.github.v3+json',
+            'User-Agent: Moodle-GitHub-Integration'
+        ]);
+
+        $url = self::API_BASE . $endpoint;
+
+        if ($method === 'GET') {
+            $response = $curl->get($url);
+        } else if ($method === 'POST') {
+            $response = $curl->post($url, json_encode($data));
+        }
+
+        if ($curl->error) {
+            debugging('GitHub API error: ' . $curl->error, DEBUG_DEVELOPER);
+            return false;
+        }
+
+        $result = json_decode($response);
+
+        if (json_last_error() !== JSON_ERROR_NONE) {
+            debugging('GitHub API JSON decode error: ' . json_last_error_msg(), DEBUG_DEVELOPER);
+            return false;
+        }
+
+        return $result;
+    }
+}
