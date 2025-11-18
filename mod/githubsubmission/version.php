@@ -25,10 +25,10 @@
 defined('MOODLE_INTERNAL') || die();
 
 $plugin->component = 'mod_githubsubmission';
-$plugin->version = 2025111802;
+$plugin->version = 2025111800;
 $plugin->requires = 2020110900; // Moodle 3.11
 $plugin->maturity = MATURITY_STABLE;
-$plugin->release = 'v0.2.2';
+$plugin->release = 'v0.3.0';
 $plugin->dependencies = array(
-    'local_githubauth' => 2025111802
+    'local_githubauth' => 2025111800
 );
