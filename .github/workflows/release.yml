@@ -43,6 +43,13 @@ jobs:
           # Clean up
           rm -rf moodle-github
 
+      - name: Create and push tag
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git tag -a "v${{ steps.get_version.outputs.release }}" -m "Release v${{ steps.get_version.outputs.release }}"
+          git push origin "v${{ steps.get_version.outputs.release }}"
+
       - name: Generate release notes
         run: |
           cat > RELEASE_NOTES.md << 'RELEASE_EOF'
@@ -77,10 +84,10 @@ jobs:
       - name: Create Release
         uses: softprops/action-gh-release@v1
         with:
-          tag_name: ${{ steps.get_version.outputs.release }}
+          tag_name: v${{ steps.get_version.outputs.release }}
           name: Release ${{ steps.get_version.outputs.release }}
           body_path: RELEASE_NOTES.md
-          files: moodle-github-${{ steps.get_version.outputs.release }}.zip
+          files: moodle-github_mmi-${{ steps.get_version.outputs.release }}.zip
           draft: false
           prerelease: ${{ contains(steps.get_version.outputs.release, 'alpha') || contains(steps.get_version.outputs.release, 'beta') }}
         env:
