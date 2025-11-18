@@ -234,6 +234,89 @@ Soumissions des étudiants :
 - [ ] Support des GitHub Classroom
 - [ ] Détection de plagiat via API GitHub
 
+## Développement et Contribution
+
+### 🤖 Système d'automation
+
+Ce projet utilise **GitHub Actions** pour gérer automatiquement les versions et releases.
+
+#### Fonctionnement automatique
+
+Lorsque vous poussez vers la branche `main` :
+1. ✅ Le système détecte vos commits
+2. 🔢 Bump automatique de la version selon le type de commit
+3. 🏷️ Création d'un tag Git
+4. 📦 Génération des archives de plugins
+5. 🚀 Publication d'une release GitHub
+
+#### Conventional Commits
+
+Utilisez ces préfixes de commit pour contrôler le versionnement :
+
+| Type de commit | Description | Bump de version |
+|---------------|-------------|-----------------|
+| `feat:` | Nouvelle fonctionnalité | **Minor** (1.x.0) |
+| `fix:` | Correction de bug | **Patch** (1.0.x) |
+| `BREAKING CHANGE:` | Changement incompatible | **Major** (x.0.0) |
+| `docs:` | Documentation | Aucun |
+| `chore:` | Maintenance | Aucun |
+
+**Exemples** :
+```bash
+# Minor bump (1.0.0 → 1.1.0)
+git commit -m "feat(submission): add private repository support"
+
+# Patch bump (1.0.0 → 1.0.1)
+git commit -m "fix(auth): resolve token refresh issue"
+
+# Major bump (1.0.0 → 2.0.0)
+git commit -m "feat!: change API structure
+
+BREAKING CHANGE: API endpoints have been restructured"
+```
+
+#### Versionnement synchronisé
+
+Les deux plugins partagent toujours la **même version** :
+- Format Git : `v1.2.3` (semantic versioning)
+- Format Moodle : `2025111803` (YYYYMMDDXX)
+- Dépendance maintenue automatiquement
+
+#### Release manuelle
+
+Pour créer une release manuellement :
+1. Allez dans **Actions** > **Create Release**
+2. Cliquez sur **Run workflow**
+3. Choisissez le type : `patch`, `minor`, ou `major`
+4. La release sera créée automatiquement
+
+#### Documentation
+
+- 📚 [Guide de contribution](.github/CONTRIBUTING.md) - Comment contribuer
+- 🤖 [Documentation automation](.github/AUTOMATION.md) - Détails techniques
+- 📝 [Changelog](CHANGELOG.md) - Historique des versions
+
+### 🔧 Développement local
+
+```bash
+# Cloner le repo
+git clone https://github.com/BUT-MMI-Beziers/moodle_github.git
+
+# Créer une branche
+git checkout -b feat/my-feature
+
+# Faire vos modifications
+# ...
+
+# Commit avec conventional commits
+git commit -m "feat(scope): description"
+
+# Pousser et créer une PR
+git push origin feat/my-feature
+```
+
+Une fois votre PR mergée dans `main`, la release sera créée automatiquement !
+
 ## Support
 
 Pour toute question ou problème :
@@ -241,6 +324,7 @@ Pour toute question ou problème :
 2. Vérifiez la configuration de la GitHub App
 3. Consultez les logs Moodle : **Administration du site > Rapports > Logs**
 4. Vérifiez les permissions des utilisateurs
+5. Ouvrez une [issue](https://github.com/BUT-MMI-Beziers/moodle_github/issues) sur GitHub
 
 ## Licence
 
@@ -249,3 +333,7 @@ GNU GPL v3 ou ultérieure
 ## Auteur
 
 Développé pour Moodle 3.11+
+
+---
+
+**🌟 N'hésitez pas à contribuer !** Voir le [guide de contribution](.github/CONTRIBUTING.md)

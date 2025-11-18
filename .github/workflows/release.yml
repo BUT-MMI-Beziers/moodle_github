@@ -1,0 +1,154 @@
+name: Create Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      version_type:
+        description: 'Version bump type'
+        required: true
+        type: choice
+        options:
+          - patch
+          - minor
+          - major
+        default: 'patch'
+
+# Only run on main branch
+jobs:
+  check-branch:
+    runs-on: ubuntu-latest
+    outputs:
+      is_main: ${{ steps.check.outputs.is_main }}
+    steps:
+      - name: Check if on main branch
+        id: check
+        run: |
+          if [ "${{ github.ref }}" = "refs/heads/main" ]; then
+            echo "is_main=true" >> $GITHUB_OUTPUT
+          else
+            echo "is_main=false" >> $GITHUB_OUTPUT
+            echo "::error::This workflow can only be run on the main branch"
+            exit 1
+          fi
+
+  release:
+    needs: check-branch
+    if: needs.check-branch.outputs.is_main == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Configure Git
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+
+      - name: Bump version
+        id: bump
+        run: |
+          chmod +x scripts/version-bump.sh
+          scripts/version-bump.sh ${{ github.event.inputs.version_type }}
+
+      - name: Commit version bump
+        run: |
+          git add local/githubauth/version.php mod/githubsubmission/version.php
+          git commit -m "chore: bump version to ${{ steps.bump.outputs.version }}"
+          git push origin main
+
+      - name: Create Git tag
+        run: |
+          git tag -a "${{ steps.bump.outputs.tag }}" -m "Release ${{ steps.bump.outputs.version }}"
+          git push origin "${{ steps.bump.outputs.tag }}"
+
+      - name: Generate changelog
+        id: changelog
+        run: |
+          # Get previous tag
+          PREV_TAG=$(git describe --tags --abbrev=0 ${{ steps.bump.outputs.tag }}^ 2>/dev/null || echo "")
+
+          if [ -z "$PREV_TAG" ]; then
+            COMMITS=$(git log --pretty=format:"- %s (%h)" ${{ steps.bump.outputs.tag }})
+          else
+            COMMITS=$(git log --pretty=format:"- %s (%h)" $PREV_TAG..${{ steps.bump.outputs.tag }})
+          fi
+
+          # Create changelog
+          cat > changelog.md << EOF
+          # Release ${{ steps.bump.outputs.version }}
+
+          ## Changes
+
+          $COMMITS
+
+          ## Moodle Version
+
+          - Version code: ${{ steps.bump.outputs.moodle_version }}
+          - Semantic version: ${{ steps.bump.outputs.version }}
+          - Compatible with: Moodle 3.11+
+
+          ## Plugins Included
+
+          - \`local_githubauth\` - GitHub OAuth authentication plugin
+          - \`mod_githubsubmission\` - GitHub submission activity module
+
+          ## Installation
+
+          1. Download the release archive
+          2. Extract to your Moodle installation
+          3. Visit Site administration > Notifications
+          4. Follow the setup instructions in README.md
+          EOF
+
+          echo "changelog<<EOF" >> $GITHUB_OUTPUT
+          cat changelog.md >> $GITHUB_OUTPUT
+          echo "EOF" >> $GITHUB_OUTPUT
+
+      - name: Create plugin archives
+        run: |
+          mkdir -p release
+
+          # Create archive for local_githubauth
+          cd local
+          zip -r ../release/local_githubauth_${{ steps.bump.outputs.version }}.zip githubauth/
+          cd ..
+
+          # Create archive for mod_githubsubmission
+          cd mod
+          zip -r ../release/mod_githubsubmission_${{ steps.bump.outputs.version }}.zip githubsubmission/
+          cd ..
+
+          # Create combined archive
+          zip -r release/moodle_github_plugins_${{ steps.bump.outputs.version }}.zip local/ mod/ README.md
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v1
+        with:
+          tag_name: ${{ steps.bump.outputs.tag }}
+          name: Release ${{ steps.bump.outputs.version }}
+          body: ${{ steps.changelog.outputs.changelog }}
+          files: |
+            release/*.zip
+          draft: false
+          prerelease: false
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Release Summary
+        run: |
+          echo "## Release Created Successfully! 🎉" >> $GITHUB_STEP_SUMMARY
+          echo "" >> $GITHUB_STEP_SUMMARY
+          echo "- **Version**: ${{ steps.bump.outputs.version }}" >> $GITHUB_STEP_SUMMARY
+          echo "- **Tag**: ${{ steps.bump.outputs.tag }}" >> $GITHUB_STEP_SUMMARY
+          echo "- **Moodle Version**: ${{ steps.bump.outputs.moodle_version }}" >> $GITHUB_STEP_SUMMARY
+          echo "" >> $GITHUB_STEP_SUMMARY
+          echo "### Download Links" >> $GITHUB_STEP_SUMMARY
+          echo "- [local_githubauth](${{ github.server_url }}/${{ github.repository }}/releases/download/${{ steps.bump.outputs.tag }}/local_githubauth_${{ steps.bump.outputs.version }}.zip)" >> $GITHUB_STEP_SUMMARY
+          echo "- [mod_githubsubmission](${{ github.server_url }}/${{ github.repository }}/releases/download/${{ steps.bump.outputs.tag }}/mod_githubsubmission_${{ steps.bump.outputs.version }}.zip)" >> $GITHUB_STEP_SUMMARY
+          echo "- [Complete package](${{ github.server_url }}/${{ github.repository }}/releases/download/${{ steps.bump.outputs.tag }}/moodle_github_plugins_${{ steps.bump.outputs.version }}.zip)" >> $GITHUB_STEP_SUMMARY
