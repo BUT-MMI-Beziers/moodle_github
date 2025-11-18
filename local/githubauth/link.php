@@ -60,8 +60,17 @@ echo $OUTPUT->header();
 $token = token_manager::get_token($USER->id);
 
 if ($token) {
-    // Account is linked - get GitHub user information
+    // Account is linked - check if token is still valid
     $api = token_manager::get_api_for_user($USER->id);
+
+    // Verify token is still valid (app not uninstalled)
+    if ($api && !$api->is_token_valid()) {
+        // Token is invalid - app was likely uninstalled
+        token_manager::delete_token($USER->id);
+        redirect($PAGE->url, get_string('appuninstalled', 'local_githubauth'), null, \core\output\notification::NOTIFY_WARNING);
+    }
+
+    // Get GitHub user information
     $githubuser = $api ? $api->get_user() : null;
 
     if ($githubuser) {
@@ -132,6 +141,9 @@ if ($token) {
 
         // Configure app on GitHub button
         $installationsurl = 'https://github.com/settings/installations';
+        if (!empty($token->installationid)) {
+            $installationsurl .= '/' . $token->installationid;
+        }
         echo html_writer::link(
             $installationsurl,
             get_string('configureapp', 'local_githubauth'),
@@ -156,6 +168,9 @@ if ($token) {
 
         // Configure app button as fallback
         $installationsurl = 'https://github.com/settings/installations';
+        if (!empty($token->installationid)) {
+            $installationsurl .= '/' . $token->installationid;
+        }
         echo html_writer::link(
             $installationsurl,
             get_string('configureapp', 'local_githubauth'),
