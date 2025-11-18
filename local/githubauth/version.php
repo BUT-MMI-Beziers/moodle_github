@@ -25,7 +25,7 @@
 defined('MOODLE_INTERNAL') || die();
 
 $plugin->component = 'local_githubauth';
-$plugin->version = 2025111800;
+$plugin->version = 2025111801;
 $plugin->requires = 2020110900; // Moodle 3.11
-$plugin->maturity = MATURITY_STABLE;
-$plugin->release = 'v0.1.0';
+$plugin->maturity = MATURITY_BETA;
+$plugin->release = 'v0.2.0';
