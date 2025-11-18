@@ -67,3 +67,4 @@ $string['error:noclientid'] = 'GitHub App Client ID not configured';
 $string['error:noclientsecret'] = 'GitHub App Client Secret not configured';
 $string['error:oauth'] = 'OAuth authentication failed';
 $string['error:apiconnection'] = 'Could not connect to GitHub API';
+$string['appuninstalled'] = 'The GitHub App has been uninstalled from your account. Your account has been automatically unlinked.';

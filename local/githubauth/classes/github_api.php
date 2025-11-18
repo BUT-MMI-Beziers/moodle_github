@@ -188,6 +188,38 @@ class github_api {
     }
 
     /**
+     * Check if the token is still valid
+     *
+     * @return bool True if valid, false otherwise
+     */
+    public function is_token_valid() {
+        if (!$this->accesstoken) {
+            return false;
+        }
+
+        $curl = new \curl();
+        $curl->setHeader([
+            'Authorization: Bearer ' . $this->accesstoken,
+            'Accept: application/vnd.github.v3+json',
+            'User-Agent: Moodle-GitHub-Integration'
+        ]);
+
+        $response = $curl->get(self::API_BASE . '/user');
+        $info = $curl->get_info();
+
+        // Check HTTP status code
+        if (isset($info['http_code']) && ($info['http_code'] === 401 || $info['http_code'] === 403)) {
+            return false;
+        }
+
+        if ($curl->error) {
+            return false;
+        }
+
+        return true;
+    }
+
+    /**
      * Make API request
      *
      * @param string $endpoint API endpoint
@@ -213,6 +245,14 @@ class github_api {
             $response = $curl->get($url);
         } else if ($method === 'POST') {
             $response = $curl->post($url, json_encode($data));
+        }
+
+        $info = $curl->get_info();
+
+        // Check for authentication errors
+        if (isset($info['http_code']) && ($info['http_code'] === 401 || $info['http_code'] === 403)) {
+            debugging('GitHub API authentication error: HTTP ' . $info['http_code'], DEBUG_DEVELOPER);
+            return false;
         }
 
         if ($curl->error) {
