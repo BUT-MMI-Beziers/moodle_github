@@ -39,9 +39,10 @@ class token_manager {
      * @param string $githubusername GitHub username
      * @param string $tokentype Token type (default: bearer)
      * @param string $scope Token scope
+     * @param int|null $installationid GitHub App installation ID (optional)
      * @return bool Success
      */
-    public static function save_token($userid, $accesstoken, $githubusername, $tokentype = 'bearer', $scope = '') {
+    public static function save_token($userid, $accesstoken, $githubusername, $tokentype = 'bearer', $scope = '', $installationid = null) {
         global $DB;
 
         $now = time();
@@ -54,6 +55,9 @@ class token_manager {
             $record->githubusername = $githubusername;
             $record->tokentype = $tokentype;
             $record->scope = $scope;
+            if ($installationid !== null) {
+                $record->installationid = $installationid;
+            }
             $record->timemodified = $now;
 
             return $DB->update_record('local_githubauth_tokens', $record);
@@ -65,6 +69,7 @@ class token_manager {
             $record->githubusername = $githubusername;
             $record->tokentype = $tokentype;
             $record->scope = $scope;
+            $record->installationid = $installationid;
             $record->timecreated = $now;
             $record->timemodified = $now;
 

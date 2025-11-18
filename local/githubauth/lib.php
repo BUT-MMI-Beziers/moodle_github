@@ -27,26 +27,27 @@ defined('MOODLE_INTERNAL') || die();
 use local_githubauth\token_manager;
 
 /**
- * Add GitHub account linking to user profile page
+ * Add GitHub account linking to user preferences navigation
  *
- * @param \core_user\output\myprofile\tree $tree Tree object
- * @param stdClass $user User object
- * @param bool $iscurrentuser Is this the current user viewing their own profile?
- * @param stdClass $course Course object
- * @return bool
+ * @param navigation_node $navigation The navigation node to extend
+ * @param stdClass $user The user object
+ * @param context_user $usercontext The user context
+ * @param stdClass $course The course object
+ * @param context_course $coursecontext The course context
+ * @return void
  */
-function local_githubauth_myprofile_navigation(\core_user\output\myprofile\tree $tree, $user, $iscurrentuser, $course) {
+function local_githubauth_extend_navigation_user_settings($navigation, $user, $usercontext, $course, $coursecontext) {
     global $USER;
 
-    // Only show to the current user viewing their own profile
-    if (!$iscurrentuser) {
-        return true;
+    // Only show to the current user viewing their own preferences
+    if ($USER->id != $user->id) {
+        return;
     }
 
     // Check if user has capability to link account
     $systemcontext = context_system::instance();
     if (!has_capability('local/githubauth:link', $systemcontext)) {
-        return true;
+        return;
     }
 
     // Check if GitHub App is configured
@@ -55,7 +56,7 @@ function local_githubauth_myprofile_navigation(\core_user\output\myprofile\tree 
 
     if (empty($clientid) || empty($clientsecret)) {
         // Don't show the link if GitHub App is not configured
-        return true;
+        return;
     }
 
     // Check if user has linked their GitHub account
@@ -64,26 +65,25 @@ function local_githubauth_myprofile_navigation(\core_user\output\myprofile\tree 
     // Prepare the link text based on account status
     if ($token) {
         $linktext = get_string('managegithubaccount', 'local_githubauth');
-        $title = get_string('githubaccountlinked', 'local_githubauth');
     } else {
         $linktext = get_string('linkgithubaccount', 'local_githubauth');
-        $title = get_string('linkgithubaccount', 'local_githubauth');
     }
 
     // Create the URL to the link page
     $url = new moodle_url('/local/githubauth/link.php');
 
-    // Add node to the profile tree under "Login activity" or create new category
-    $node = new core_user\output\myprofile\node(
-        'contact',  // Category - using 'contact' as it's a standard category
-        'githubaccount',  // Unique name for this node
-        $title,  // Title shown in the profile
-        null,  // After - null means it will be added at the end
-        $url,  // URL to link to
-        $linktext  // Link text
+    // Add node to the user preferences navigation
+    $node = navigation_node::create(
+        $linktext,
+        $url,
+        navigation_node::TYPE_SETTING,
+        null,
+        'githubaccount',
+        new pix_icon('i/user', '')
     );
 
-    $tree->add_node($node);
-
-    return true;
+    // Add the node to the navigation
+    if ($navigation) {
+        $navigation->add_node($node);
+    }
 }

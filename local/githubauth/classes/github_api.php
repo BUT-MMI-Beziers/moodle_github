@@ -52,12 +52,25 @@ class github_api {
     }
 
     /**
-     * Get authorization URL for OAuth flow
+     * Get authorization URL for GitHub App installation flow
      *
      * @param string $state CSRF protection state
      * @return string Authorization URL
      */
     public static function get_authorization_url($state) {
+        $appslug = get_config('local_githubauth', 'appslug');
+
+        // If app slug is configured, use GitHub App installation flow
+        if (!empty($appslug)) {
+            // Redirect to app installation page which allows repository selection
+            $params = [
+                'state' => $state
+            ];
+
+            return "https://github.com/apps/{$appslug}/installations/new?" . http_build_query($params);
+        }
+
+        // Fallback to OAuth App flow (legacy)
         $clientid = get_config('local_githubauth', 'clientid');
         $callbackurl = new \moodle_url('/local/githubauth/callback.php');
 

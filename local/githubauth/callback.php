@@ -32,6 +32,8 @@ require_login();
 $code = optional_param('code', '', PARAM_TEXT);
 $state = optional_param('state', '', PARAM_TEXT);
 $error = optional_param('error', '', PARAM_TEXT);
+$installationid = optional_param('installation_id', 0, PARAM_INT);
+$setupaction = optional_param('setup_action', '', PARAM_TEXT);
 
 $PAGE->set_context(context_system::instance());
 $PAGE->set_url(new moodle_url('/local/githubauth/callback.php'));
@@ -44,6 +46,33 @@ if (!empty($state)) {
         print_error('error:oauth', 'local_githubauth');
     }
     unset($SESSION->githubauth_state);
+}
+
+// Handle GitHub App installation callback
+if ($installationid && $setupaction) {
+    // Store installation ID in session for later use
+    $SESSION->githubauth_installation_id = $installationid;
+    $SESSION->githubauth_setup_action = $setupaction;
+
+    // If we don't have a code yet, redirect to OAuth authorization
+    if (empty($code)) {
+        // Generate new state for OAuth flow
+        $newstate = bin2hex(random_bytes(16));
+        $SESSION->githubauth_state = $newstate;
+
+        // Build OAuth authorization URL
+        $clientid = get_config('local_githubauth', 'clientid');
+        $callbackurl = new moodle_url('/local/githubauth/callback.php');
+
+        $params = [
+            'client_id' => $clientid,
+            'redirect_uri' => $callbackurl->out(false),
+            'state' => $newstate
+        ];
+
+        $authurl = github_api::OAUTH_BASE . '/authorize?' . http_build_query($params);
+        redirect($authurl);
+    }
 }
 
 if ($error) {
@@ -67,13 +96,21 @@ if ($code) {
             $scope = $tokendata['scope'] ?? '';
             $tokentype = $tokendata['token_type'] ?? 'bearer';
 
+            // Retrieve installation ID from session if available
+            $installationid = $SESSION->githubauth_installation_id ?? null;
+
             $success = token_manager::save_token(
                 $USER->id,
                 $tokendata['access_token'],
                 $githubuser->login,
                 $tokentype,
-                $scope
+                $scope,
+                $installationid
             );
+
+            // Clean up session variables
+            unset($SESSION->githubauth_installation_id);
+            unset($SESSION->githubauth_setup_action);
 
             if ($success) {
                 redirect(new moodle_url('/local/githubauth/link.php'),

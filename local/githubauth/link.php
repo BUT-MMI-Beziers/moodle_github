@@ -38,6 +38,7 @@ $PAGE->set_heading(get_string('linkaccount', 'local_githubauth'));
 $PAGE->set_pagelayout('standard');
 
 // Check if configured
+$appslug = get_config('local_githubauth', 'appslug');
 $clientid = get_config('local_githubauth', 'clientid');
 $clientsecret = get_config('local_githubauth', 'clientsecret');
 
