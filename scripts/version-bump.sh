@@ -55,7 +55,14 @@ if [ -z "$VERSION_TYPE" ]; then
 fi
 
 # Get current version from git tags
-CURRENT_VERSION=$(git describe --tags --abbrev=0 2>/dev/null | sed 's/^v//' || echo "1.0.0")
+CURRENT_VERSION=$(git describe --tags --abbrev=0 2>/dev/null | sed 's/^v//' || echo "0.0.0")
+
+# Validate version format (must be X.Y.Z)
+if ! echo "$CURRENT_VERSION" | grep -qE '^[0-9]+\.[0-9]+\.[0-9]+$'; then
+    print_warning "Invalid or empty version tag '$CURRENT_VERSION', starting from 0.0.0"
+    CURRENT_VERSION="0.0.0"
+fi
+
 print_info "Current version: $CURRENT_VERSION"
 
 # Parse semantic version
