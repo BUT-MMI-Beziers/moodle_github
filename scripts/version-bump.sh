@@ -55,12 +55,61 @@ if [ -z "$VERSION_TYPE" ]; then
 fi
 
 # Get current version from git tags
-CURRENT_VERSION=$(git describe --tags --abbrev=0 2>/dev/null | sed 's/^v//' || echo "0.0.0")
+TAG_VERSION=$(git describe --tags --abbrev=0 2>/dev/null | sed 's/^v//' || echo "0.0.0")
 
-# Validate version format (must be X.Y.Z)
-if ! echo "$CURRENT_VERSION" | grep -qE '^[0-9]+\.[0-9]+\.[0-9]+$'; then
-    print_warning "Invalid or empty version tag '$CURRENT_VERSION', starting from 0.0.0"
-    CURRENT_VERSION="0.0.0"
+# Validate tag version format (must be X.Y.Z)
+if ! echo "$TAG_VERSION" | grep -qE '^[0-9]+\.[0-9]+\.[0-9]+$'; then
+    print_warning "Invalid or empty version tag '$TAG_VERSION', starting from 0.0.0"
+    TAG_VERSION="0.0.0"
+fi
+
+print_info "Version from Git tag: $TAG_VERSION"
+
+# Get current version from version.php file
+if [ -f "local/githubauth/version.php" ]; then
+    FILE_VERSION=$(grep "\$plugin->release = 'v" local/githubauth/version.php | sed "s/.*'v\([0-9.]*\)'.*/\1/" || echo "0.0.0")
+
+    # Validate file version format
+    if ! echo "$FILE_VERSION" | grep -qE '^[0-9]+\.[0-9]+\.[0-9]+$'; then
+        print_warning "Invalid version in version.php: '$FILE_VERSION', using 0.0.0"
+        FILE_VERSION="0.0.0"
+    fi
+
+    print_info "Version from version.php: $FILE_VERSION"
+else
+    FILE_VERSION="0.0.0"
+    print_warning "version.php not found, using 0.0.0"
+fi
+
+# Function to compare versions (returns 0 if v1 >= v2, 1 otherwise)
+version_compare() {
+    local v1=$1
+    local v2=$2
+
+    IFS='.' read -r -a v1_parts <<< "$v1"
+    IFS='.' read -r -a v2_parts <<< "$v2"
+
+    for i in 0 1 2; do
+        local part1=${v1_parts[$i]:-0}
+        local part2=${v2_parts[$i]:-0}
+
+        if [ "$part1" -gt "$part2" ]; then
+            return 0
+        elif [ "$part1" -lt "$part2" ]; then
+            return 1
+        fi
+    done
+
+    return 0  # Equal versions
+}
+
+# Use the higher version between tag and file
+if version_compare "$FILE_VERSION" "$TAG_VERSION"; then
+    CURRENT_VERSION="$FILE_VERSION"
+    print_info "Using version from version.php (higher)"
+else
+    CURRENT_VERSION="$TAG_VERSION"
+    print_info "Using version from Git tag (higher)"
 fi
 
 print_info "Current version: $CURRENT_VERSION"
@@ -94,13 +143,35 @@ esac
 NEW_VERSION="$MAJOR.$MINOR.$PATCH"
 print_info "New version: $NEW_VERSION"
 
+# Get current Moodle version from version.php
+CURRENT_MOODLE_VERSION=0
+if [ -f "local/githubauth/version.php" ]; then
+    CURRENT_MOODLE_VERSION=$(grep "\$plugin->version = " local/githubauth/version.php | sed 's/.*= \([0-9]*\);.*/\1/' || echo "0")
+    print_info "Current Moodle version: $CURRENT_MOODLE_VERSION"
+fi
+
 # Convert to Moodle version format (YYYYMMDDXX)
 # XX is a counter based on semantic version
 CURRENT_DATE=$(date +%Y%m%d)
 COUNTER=$(printf "%02d" $PATCH)
 MOODLE_VERSION="${CURRENT_DATE}${COUNTER}"
 
-print_info "Moodle version: $MOODLE_VERSION"
+# Ensure new Moodle version is always higher than current
+# If the generated version is not higher, increment the counter
+while [ "$MOODLE_VERSION" -le "$CURRENT_MOODLE_VERSION" ]; do
+    COUNTER=$((10#$COUNTER + 1))
+
+    if [ "$COUNTER" -ge 100 ]; then
+        print_error "Counter exceeded 99, cannot generate valid Moodle version for today"
+        print_error "Current: $CURRENT_MOODLE_VERSION, Attempted: $MOODLE_VERSION"
+        exit 1
+    fi
+
+    MOODLE_VERSION="${CURRENT_DATE}$(printf "%02d" $COUNTER)"
+    print_warning "Incrementing counter to avoid rollback: $MOODLE_VERSION"
+done
+
+print_info "New Moodle version: $MOODLE_VERSION (counter: $COUNTER)"
 
 # Update local/githubauth/version.php
 print_info "Updating local/githubauth/version.php..."
