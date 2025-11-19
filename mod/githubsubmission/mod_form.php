@@ -54,7 +54,7 @@ class mod_githubsubmission_mod_form extends moodleform_mod {
         $mform->addHelpButton('name', 'githubsubmissionname', 'githubsubmission');
 
         // Description
-        $this->standard_intro_fieldset();
+        $this->standard_intro_elements();
 
         // Availability section
         $mform->addElement('header', 'availability', get_string('availability', 'assign'));
