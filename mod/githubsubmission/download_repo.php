@@ -120,7 +120,15 @@ fulldelete($clonedir);
 
 // Send ZIP file to browser
 if (file_exists($zipfile)) {
-    $filename = $submission->repositoryowner . '-' . $submission->repositoryname . '-' . $submission->branch . '.zip';
+    // Build filename with support for [[student]] and [[type]] placeholders
+    $studentname = strtolower(str_replace(' ', '_', fullname($student)));
+    $activityname = strtolower(str_replace(' ', '_', $githubsubmission->name));
+
+    $filename = $activityname . '-' . $studentname . '-' . $submission->repositoryname . '.zip';
+
+    // Support for [[student]] and [[type]] placeholders (if needed in future configs)
+    $filename = str_replace('[[student]]', $studentname, $filename);
+    $filename = str_replace('[[type]]', $activityname, $filename);
 
     // Send headers
     header('Content-Type: application/zip');

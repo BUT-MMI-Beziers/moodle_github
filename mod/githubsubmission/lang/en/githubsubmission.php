@@ -90,6 +90,7 @@ $string['numberofsubmissions'] = 'Submitted';
 $string['numberofsubmittedsubmissions'] = '{$a->submitted} / {$a->total}';
 $string['downloadrepo'] = 'Download ZIP';
 $string['downloadrepowithgit'] = 'Download ZIP (with .git)';
+$string['downloadallzip'] = 'Download All ZIP';
 $string['openincodespaces'] = 'Open in Codespaces';
 $string['gradesubmission'] = 'Grade';
 $string['viewallsubmissions'] = 'View all submissions';
