@@ -37,6 +37,8 @@ $string['githubsubmission:grade'] = 'Grade GitHub submissions';
 $string['githubsubmissionname'] = 'Activity name';
 $string['githubsubmissionname_help'] = 'The name of this GitHub submission activity';
 $string['description'] = 'Description';
+$string['allowsubmissionsfromdate'] = 'Allow submissions from';
+$string['allowsubmissionsfromdate_help'] = 'If enabled, students will not be able to submit before this date';
 $string['allowlatesubmissions'] = 'Allow late submissions';
 $string['allowlatesubmissions_help'] = 'If enabled, students can submit repositories after the due date';
 $string['duedate'] = 'Due date';
@@ -51,12 +53,14 @@ $string['repositoryurl'] = 'Repository URL';
 $string['branch'] = 'Branch';
 $string['selectbranch'] = 'Select branch';
 $string['defaultbranch'] = 'Default branch';
+$string['commitsha'] = 'Commit SHA';
 $string['submitrepository'] = 'Submit repository';
 $string['submissionstatus'] = 'Submission status';
 $string['submitted'] = 'Submitted';
 $string['notsubmitted'] = 'Not submitted';
 $string['submissiondate'] = 'Submission date';
 $string['resubmit'] = 'Re-submit';
+$string['submissionsnotopen'] = 'Submissions will open on {$a}';
 
 // GitHub account
 $string['githubnotlinked'] = 'Your GitHub account is not linked';
@@ -80,6 +84,16 @@ $string['viewsubmission'] = 'View submission';
 $string['grade'] = 'Grade';
 $string['gradeoutof'] = 'Grade out of {$a}';
 $string['nosubmissions'] = 'No submissions yet';
+$string['submissionsummary'] = 'Submissions summary';
+$string['numberofparticipants'] = 'Participants';
+$string['numberofsubmissions'] = 'Submitted';
+$string['numberofsubmittedsubmissions'] = '{$a->submitted} / {$a->total}';
+$string['downloadrepo'] = 'Download ZIP';
+$string['openincodespaces'] = 'Open in Codespaces';
+$string['gradesubmission'] = 'Grade';
+$string['viewallsubmissions'] = 'View all submissions';
+$string['submissionstatussubmitted'] = 'Submitted';
+$string['submissionstatusnotsubmitted'] = 'Not submitted';
 
 // Errors
 $string['error:repositorynotselected'] = 'Please select a repository';
