@@ -89,11 +89,23 @@ $string['numberofparticipants'] = 'Participants';
 $string['numberofsubmissions'] = 'Submitted';
 $string['numberofsubmittedsubmissions'] = '{$a->submitted} / {$a->total}';
 $string['downloadrepo'] = 'Download ZIP';
+$string['downloadrepowithgit'] = 'Download ZIP (with .git)';
 $string['openincodespaces'] = 'Open in Codespaces';
 $string['gradesubmission'] = 'Grade';
 $string['viewallsubmissions'] = 'View all submissions';
 $string['submissionstatussubmitted'] = 'Submitted';
 $string['submissionstatusnotsubmitted'] = 'Not submitted';
+
+// Repository Viewer
+$string['repositoryviewer'] = 'Repository Viewer';
+$string['githistory'] = 'Git History';
+$string['branches'] = 'Branches';
+$string['commithistory'] = 'Commit History';
+$string['fileschanged'] = 'Files changed';
+$string['andmore'] = 'and {$a} more';
+$string['nocommits'] = 'No commits found';
+$string['binaryfile'] = 'Binary file - cannot preview';
+$string['filetoolargetopreview'] = 'File is too large to preview';
 
 // Errors
 $string['error:repositorynotselected'] = 'Please select a repository';
@@ -101,6 +113,9 @@ $string['error:branchnotselected'] = 'Please select a branch';
 $string['error:submitfailed'] = 'Failed to submit repository';
 $string['error:norepoaccess'] = 'Could not access repository';
 $string['error:invalidrepo'] = 'Invalid repository';
+$string['error:studenttokennotfound'] = 'Student GitHub token not found';
+$string['error:cannotloadrepository'] = 'Cannot load repository contents';
+$string['error:cannotloadcommits'] = 'Cannot load commit history';
 
 // Events
 $string['eventsubmissioncreated'] = 'GitHub submission created';

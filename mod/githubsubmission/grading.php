@@ -97,12 +97,13 @@ if (empty($enrolledusers)) {
             // Actions
             $actions = array();
 
-            // View submission button
-            $viewurl = new moodle_url('/mod/githubsubmission/view_submission.php', array(
+            // View repository button (opens repository viewer)
+            $viewrepourl = new moodle_url('/mod/githubsubmission/repository_viewer.php', array(
                 'id' => $cm->id,
-                'userid' => $user->id
+                'userid' => $user->id,
+                'tab' => 'files'
             ));
-            $actions[] = html_writer::link($viewurl, get_string('viewsubmission', 'githubsubmission'),
+            $actions[] = html_writer::link($viewrepourl, get_string('viewsubmission', 'githubsubmission'),
                 array('class' => 'btn btn-sm btn-secondary'));
 
             // Grade button (if grading is enabled)
@@ -115,16 +116,13 @@ if (empty($enrolledusers)) {
                     array('class' => 'btn btn-sm btn-primary'));
             }
 
-            // Download ZIP button
-            $downloadurl = $submission->repositoryurl . '/archive/refs/heads/' . urlencode($submission->branch) . '.zip';
-            $actions[] = html_writer::link($downloadurl, get_string('downloadrepo', 'githubsubmission'),
-                array('class' => 'btn btn-sm btn-info', 'target' => '_blank'));
-
-            // Codespaces button
-            $codespacesurl = 'https://github.com/codespaces/new?hide_repo_select=true&ref=' .
-                urlencode($submission->branch) . '&repo=' . $submission->repositoryowner . '/' . $submission->repositoryname;
-            $actions[] = html_writer::link($codespacesurl, get_string('openincodespaces', 'githubsubmission'),
-                array('class' => 'btn btn-sm btn-success', 'target' => '_blank'));
+            // Download ZIP with .git button
+            $downloadurl = new moodle_url('/mod/githubsubmission/download_repo.php', array(
+                'id' => $cm->id,
+                'userid' => $user->id
+            ));
+            $actions[] = html_writer::link($downloadurl, get_string('downloadrepowithgit', 'githubsubmission'),
+                array('class' => 'btn btn-sm btn-info'));
 
             $row[] = implode(' ', $actions);
         } else {
