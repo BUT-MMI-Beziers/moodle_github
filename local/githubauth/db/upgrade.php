@@ -48,5 +48,19 @@ function xmldb_local_githubauth_upgrade($oldversion) {
         upgrade_plugin_savepoint(true, 2025111803, 'local', 'githubauth');
     }
 
+    if ($oldversion < 2025111804) {
+        // Define field lastvalidated to be added to local_githubauth_tokens.
+        $table = new xmldb_table('local_githubauth_tokens');
+        $field = new xmldb_field('lastvalidated', XMLDB_TYPE_INTEGER, '10', null, null, null, null, 'installationid');
+
+        // Conditionally launch add field lastvalidated.
+        if (!$dbman->field_exists($table, $field)) {
+            $dbman->add_field($table, $field);
+        }
+
+        // Githubauth savepoint reached.
+        upgrade_plugin_savepoint(true, 2025111804, 'local', 'githubauth');
+    }
+
     return true;
 }

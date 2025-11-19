@@ -67,4 +67,10 @@ $string['error:noclientid'] = 'GitHub App Client ID not configured';
 $string['error:noclientsecret'] = 'GitHub App Client Secret not configured';
 $string['error:oauth'] = 'OAuth authentication failed';
 $string['error:apiconnection'] = 'Could not connect to GitHub API';
+$string['error:tokeninvalid'] = 'Your GitHub token is no longer valid. Please reconnect your GitHub account.';
+$string['error:notlinked'] = 'You need to install and link the GitHub App first.';
 $string['appuninstalled'] = 'The GitHub App has been uninstalled from your account. Your account has been automatically unlinked.';
+
+// Token validation
+$string['tokenvalidated'] = 'GitHub token validated successfully';
+$string['tokenvalidation'] = 'Validating GitHub token...';

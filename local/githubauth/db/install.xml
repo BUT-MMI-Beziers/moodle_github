@@ -13,6 +13,7 @@
         <FIELD NAME="tokentype" TYPE="char" LENGTH="50" NOTNULL="true" DEFAULT="bearer" SEQUENCE="false"/>
         <FIELD NAME="scope" TYPE="text" NOTNULL="false" SEQUENCE="false"/>
         <FIELD NAME="installationid" TYPE="int" LENGTH="10" NOTNULL="false" SEQUENCE="false"/>
+        <FIELD NAME="lastvalidated" TYPE="int" LENGTH="10" NOTNULL="false" SEQUENCE="false" COMMENT="Timestamp of last successful token validation against GitHub API"/>
         <FIELD NAME="timecreated" TYPE="int" LENGTH="10" NOTNULL="true" SEQUENCE="false"/>
         <FIELD NAME="timemodified" TYPE="int" LENGTH="10" NOTNULL="true" SEQUENCE="false"/>
       </FIELDS>
