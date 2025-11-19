@@ -28,4 +28,4 @@ $plugin->component = 'local_githubauth';
 $plugin->version = 2025111904;
 $plugin->requires = 2020110900; // Moodle 3.11
 $plugin->maturity = MATURITY_STABLE;
-$plugin->release = 'v0.5.1';
+$plugin->release = 'v0.6.2';
