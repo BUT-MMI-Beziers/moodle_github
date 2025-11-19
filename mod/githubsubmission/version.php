@@ -25,7 +25,7 @@
 defined('MOODLE_INTERNAL') || die();
 
 $plugin->component = 'mod_githubsubmission';
-$plugin->version = 2025111902;
+$plugin->version = 2025111904;
 $plugin->requires = 2020110900; // Moodle 3.11
 $plugin->maturity = MATURITY_STABLE;
 $plugin->release = 'v0.6.2';

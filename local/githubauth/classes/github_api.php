@@ -188,6 +188,98 @@ class github_api {
     }
 
     /**
+     * Get commit details
+     *
+     * @param string $owner Repository owner
+     * @param string $repo Repository name
+     * @param string $sha Commit SHA
+     * @return object|false Commit details or false on failure
+     */
+    public function get_commit($owner, $repo, $sha) {
+        return $this->api_request("/repos/{$owner}/{$repo}/commits/{$sha}");
+    }
+
+    /**
+     * Get git tree (file/directory structure)
+     *
+     * @param string $owner Repository owner
+     * @param string $repo Repository name
+     * @param string $sha Tree SHA or branch name
+     * @param bool $recursive Get tree recursively
+     * @return object|false Tree data or false on failure
+     */
+    public function get_tree($owner, $repo, $sha, $recursive = false) {
+        $endpoint = "/repos/{$owner}/{$repo}/git/trees/{$sha}";
+        if ($recursive) {
+            $endpoint .= '?recursive=1';
+        }
+        return $this->api_request($endpoint);
+    }
+
+    /**
+     * Get file content
+     *
+     * @param string $owner Repository owner
+     * @param string $repo Repository name
+     * @param string $path File path
+     * @param string $ref Branch, tag, or commit
+     * @return object|false File data or false on failure
+     */
+    public function get_file_content($owner, $repo, $path, $ref = null) {
+        $endpoint = "/repos/{$owner}/{$repo}/contents/{$path}";
+        if ($ref) {
+            $endpoint .= '?ref=' . urlencode($ref);
+        }
+        return $this->api_request($endpoint);
+    }
+
+    /**
+     * Get directory contents
+     *
+     * @param string $owner Repository owner
+     * @param string $repo Repository name
+     * @param string $path Directory path (empty for root)
+     * @param string $ref Branch, tag, or commit
+     * @return array|false Directory contents or false on failure
+     */
+    public function get_directory_contents($owner, $repo, $path = '', $ref = null) {
+        $endpoint = "/repos/{$owner}/{$repo}/contents/{$path}";
+        if ($ref) {
+            $endpoint .= '?ref=' . urlencode($ref);
+        }
+        return $this->api_request($endpoint);
+    }
+
+    /**
+     * Get all git references (branches, tags)
+     *
+     * @param string $owner Repository owner
+     * @param string $repo Repository name
+     * @return array|false References or false on failure
+     */
+    public function get_refs($owner, $repo) {
+        return $this->api_request("/repos/{$owner}/{$repo}/git/refs");
+    }
+
+    /**
+     * Get commits with graph information for visualization
+     *
+     * @param string $owner Repository owner
+     * @param string $repo Repository name
+     * @param string $branch Branch name
+     * @param int $perpage Results per page
+     * @return array|false Commits with details or false on failure
+     */
+    public function get_commits_with_graph($owner, $repo, $branch = null, $perpage = 50) {
+        $params = ['per_page' => $perpage];
+        if ($branch) {
+            $params['sha'] = $branch;
+        }
+
+        return $this->api_request("/repos/{$owner}/{$repo}/commits?" . http_build_query($params));
+    }
+
+    /**
      * Check if the token is still valid
      *
      * @return bool True if valid, false otherwise

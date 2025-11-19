@@ -1,0 +1,154 @@
+/* Repository Viewer Styles */
+
+.repository-viewer-header {
+    background: #f8f9fa;
+    padding: 15px;
+    border-radius: 5px;
+    margin-bottom: 20px;
+    border-left: 4px solid #0366d6;
+}
+
+.repository-viewer-header h3 {
+    margin: 0 0 10px 0;
+    color: #0366d6;
+}
+
+.repository-viewer-header p {
+    margin: 5px 0;
+}
+
+.repository-viewer-content {
+    background: white;
+    padding: 20px;
+    border-radius: 5px;
+    min-height: 400px;
+}
+
+/* Breadcrumb */
+.breadcrumb-nav {
+    font-size: 16px;
+    padding: 10px;
+    background: #f5f5f5;
+    border-radius: 3px;
+}
+
+.breadcrumb-item {
+    color: #0366d6;
+    text-decoration: none;
+}
+
+.breadcrumb-item:hover {
+    text-decoration: underline;
+}
+
+/* File Browser */
+.file-browser {
+    width: 100%;
+    margin-top: 15px;
+}
+
+.file-browser th {
+    background: #f6f8fa;
+    border-bottom: 2px solid #d1d5da;
+}
+
+.file-browser tr:hover {
+    background: #f6f8fa;
+}
+
+.file-browser td {
+    padding: 10px;
+    border-bottom: 1px solid #e1e4e8;
+}
+
+/* File Viewer */
+.file-viewer {
+    margin-top: 15px;
+}
+
+.file-viewer h4 {
+    color: #24292e;
+    margin-bottom: 10px;
+}
+
+.file-viewer pre {
+    max-height: 600px;
+    overflow: auto;
+    font-family: 'Monaco', 'Menlo', 'Ubuntu Mono', monospace;
+    font-size: 13px;
+    line-height: 1.5;
+}
+
+/* Git History */
+.branch-list {
+    margin-top: 10px;
+}
+
+.branches-overview {
+    background: #f6f8fa;
+    padding: 15px;
+    border-radius: 5px;
+}
+
+.commits-timeline {
+    margin-top: 20px;
+}
+
+.commit-item {
+    transition: background 0.2s;
+    padding: 10px;
+    margin-left: 10px;
+}
+
+.commit-item:hover {
+    background: #f6f8fa;
+    border-radius: 5px;
+}
+
+.commit-sha {
+    font-family: 'Monaco', 'Menlo', monospace;
+    font-size: 14px;
+    color: #0366d6;
+    text-decoration: none;
+    font-weight: bold;
+}
+
+.commit-sha:hover {
+    text-decoration: underline;
+}
+
+.commit-message {
+    color: #24292e;
+    font-weight: normal;
+}
+
+.commit-meta {
+    margin-top: 5px;
+}
+
+.commit-author {
+    font-weight: 500;
+}
+
+.commit-files {
+    background: #f6f8fa;
+    padding: 10px;
+    border-radius: 3px;
+}
+
+/* Branch selector */
+.branch-selector {
+    background: #f6f8fa;
+    padding: 10px;
+    border-radius: 5px;
+}
+
+.branch-selector select {
+    min-width: 200px;
+}
+
+/* Repository viewer footer */
+.repository-viewer-footer {
+    text-align: center;
+    padding: 20px;
+}
