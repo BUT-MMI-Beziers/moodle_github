@@ -90,8 +90,226 @@ if ($commits === false) {
 } else {
     echo html_writer::tag('h4', get_string('commithistory', 'githubsubmission'));
 
-    // Commits timeline
-    echo html_writer::start_div('commits-timeline');
+    // Add git graph visualization styles and script
+    echo html_writer::tag('style', '
+        .git-graph-container {
+            display: flex;
+            margin: 20px 0;
+        }
+        .git-graph-canvas {
+            flex-shrink: 0;
+            margin-right: 10px;
+        }
+        .git-graph-commits {
+            flex-grow: 1;
+        }
+        .commit-row {
+            min-height: 50px;
+            display: flex;
+            align-items: center;
+            border-bottom: 1px solid #e1e4e8;
+            padding: 10px 0;
+        }
+        .commit-row:hover {
+            background-color: #f6f8fa;
+        }
+        .commit-content {
+            flex-grow: 1;
+        }
+        .commit-sha-link {
+            font-family: monospace;
+            background: #f3f4f6;
+            padding: 2px 6px;
+            border-radius: 3px;
+            text-decoration: none;
+            margin-right: 8px;
+        }
+        .commit-message {
+            font-weight: 500;
+            color: #24292e;
+        }
+        .commit-meta {
+            color: #586069;
+            font-size: 12px;
+            margin-top: 4px;
+        }
+        .commit-stats {
+            font-size: 11px;
+            margin-top: 4px;
+        }
+        .additions { color: #28a745; }
+        .deletions { color: #d73a49; }
+    ');
+
+    // Prepare commit data for JavaScript
+    $commitdata = array();
+    foreach ($commits as $commit) {
+        $commitdata[] = array(
+            'sha' => $commit->sha,
+            'shortsha' => substr($commit->sha, 0, 7),
+            'message' => $commit->commit->message ?? '',
+            'author' => $commit->commit->author->name ?? 'Unknown',
+            'date' => isset($commit->commit->author->date) ? strtotime($commit->commit->author->date) : 0,
+            'url' => $submission->repositoryurl . '/commit/' . $commit->sha,
+            'parents' => array_map(function($p) { return $p->sha; }, $commit->parents ?? array()),
+            'stats' => isset($commit->stats) ? array(
+                'additions' => $commit->stats->additions ?? 0,
+                'deletions' => $commit->stats->deletions ?? 0
+            ) : null
+        );
+    }
+    $commitjson = json_encode($commitdata);
+
+    // Commits with graph visualization
+    echo html_writer::start_div('git-graph-container');
+
+    // Canvas for git graph
+    echo html_writer::tag('canvas', '', array(
+        'id' => 'git-graph-canvas',
+        'class' => 'git-graph-canvas',
+        'width' => '80',
+        'height' => count($commits) * 50
+    ));
+
+    // Commits list
+    echo html_writer::start_div('git-graph-commits', array('id' => 'commits-list'));
+    echo html_writer::end_div();
+
+    echo html_writer::end_div(); // git-graph-container
+
+    // JavaScript for git graph rendering
+    echo html_writer::script("
+    (function() {
+        const commits = {$commitjson};
+        const canvas = document.getElementById('git-graph-canvas');
+        const ctx = canvas.getContext('2d');
+        const commitsList = document.getElementById('commits-list');
+
+        // Git graph configuration
+        const ROW_HEIGHT = 50;
+        const COL_WIDTH = 20;
+        const DOT_RADIUS = 4;
+
+        // Color palette for branches
+        const COLORS = ['#0366d6', '#28a745', '#d73a49', '#6f42c1', '#e36209', '#0598d1', '#d876e3'];
+
+        // Build commit graph structure
+        const commitMap = new Map();
+        const lanes = [];
+
+        commits.forEach((commit, index) => {
+            commit.index = index;
+            commit.lane = -1;
+            commitMap.set(commit.sha, commit);
+        });
+
+        // Assign lanes to commits
+        commits.forEach(commit => {
+            // Find available lane
+            let lane = 0;
+            while (lane < lanes.length && lanes[lane] !== null) {
+                lane++;
+            }
+            if (lane >= lanes.length) {
+                lanes.push(null);
+            }
+
+            commit.lane = lane;
+            commit.color = COLORS[lane % COLORS.length];
+            lanes[lane] = commit.sha;
+
+            // Clear lane if this commit has no children
+            const hasChildren = commits.some(c =>
+                c.parents.includes(commit.sha) && c.index > commit.index
+            );
+            if (!hasChildren) {
+                lanes[lane] = null;
+            }
+        });
+
+        // Draw graph
+        commits.forEach((commit, index) => {
+            const x = commit.lane * COL_WIDTH + 15;
+            const y = index * ROW_HEIGHT + 25;
+
+            // Draw lines to parents
+            commit.parents.forEach(parentSha => {
+                const parent = commitMap.get(parentSha);
+                if (parent && parent.index > index) {
+                    const parentX = parent.lane * COL_WIDTH + 15;
+                    const parentY = parent.index * ROW_HEIGHT + 25;
+
+                    ctx.strokeStyle = commit.color;
+                    ctx.lineWidth = 2;
+                    ctx.beginPath();
+                    ctx.moveTo(x, y);
+
+                    // Draw curved line for better visualization
+                    if (Math.abs(parentX - x) > 5) {
+                        const midY = (y + parentY) / 2;
+                        ctx.bezierCurveTo(x, midY, parentX, midY, parentX, parentY);
+                    } else {
+                        ctx.lineTo(parentX, parentY);
+                    }
+                    ctx.stroke();
+                }
+            });
+
+            // Draw commit dot
+            ctx.fillStyle = commit.color;
+            ctx.beginPath();
+            ctx.arc(x, y, DOT_RADIUS, 0, 2 * Math.PI);
+            ctx.fill();
+            ctx.strokeStyle = '#fff';
+            ctx.lineWidth = 2;
+            ctx.stroke();
+        });
+
+        // Render commit list
+        commits.forEach(commit => {
+            const row = document.createElement('div');
+            row.className = 'commit-row';
+
+            const content = document.createElement('div');
+            content.className = 'commit-content';
+
+            const titleLine = document.createElement('div');
+            const shaLink = document.createElement('a');
+            shaLink.href = commit.url;
+            shaLink.target = '_blank';
+            shaLink.className = 'commit-sha-link';
+            shaLink.textContent = commit.shortsha;
+            titleLine.appendChild(shaLink);
+
+            const message = document.createElement('span');
+            message.className = 'commit-message';
+            message.textContent = commit.message.split('\\n')[0]; // First line only
+            titleLine.appendChild(message);
+
+            content.appendChild(titleLine);
+
+            const meta = document.createElement('div');
+            meta.className = 'commit-meta';
+            const date = new Date(commit.date * 1000);
+            meta.textContent = '👤 ' + commit.author + ' • 🕐 ' + date.toLocaleString();
+            content.appendChild(meta);
+
+            if (commit.stats) {
+                const stats = document.createElement('div');
+                stats.className = 'commit-stats';
+                stats.innerHTML = '<span class=\"additions\">+' + commit.stats.additions + '</span> ' +
+                                '<span class=\"deletions\">-' + commit.stats.deletions + '</span>';
+                content.appendChild(stats);
+            }
+
+            row.appendChild(content);
+            commitsList.appendChild(row);
+        });
+    })();
+    ");
+
+    // Old commits timeline (now removed in favor of git graph)
+    echo html_writer::start_div('commits-timeline', array('style' => 'display:none;'));
 
     foreach ($commits as $commit) {
         echo html_writer::start_div('commit-item', array(

@@ -48,6 +48,29 @@ echo $OUTPUT->heading(get_string('submissions', 'githubsubmission'));
 // Get all enrolled students
 $enrolledusers = get_enrolled_users($context, 'mod/githubsubmission:submit');
 
+// Count submissions
+$totalsubmissions = 0;
+foreach ($enrolledusers as $user) {
+    $submission = $DB->get_record('githubsubmission_subs', array(
+        'githubsubmission' => $githubsubmission->id,
+        'userid' => $user->id
+    ));
+    if ($submission) {
+        $totalsubmissions++;
+    }
+}
+
+// Add "Download All" button if there are submissions
+if ($totalsubmissions > 0) {
+    $downloadallurl = new moodle_url('/mod/githubsubmission/download_all.php', array('id' => $cm->id));
+    echo html_writer::div(
+        html_writer::link($downloadallurl, get_string('downloadallzip', 'githubsubmission'),
+            array('class' => 'btn btn-primary mb-3')),
+        '',
+        array('style' => 'margin-bottom: 15px;')
+    );
+}
+
 if (empty($enrolledusers)) {
     echo $OUTPUT->notification(get_string('nosubmissions', 'githubsubmission'), 'info');
 } else {
