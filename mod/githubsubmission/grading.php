@@ -55,12 +55,14 @@ if (empty($enrolledusers)) {
     $table = new html_table();
     $table->head = array(
         get_string('fullname'),
+        get_string('submissionstatus', 'githubsubmission'),
         get_string('repository', 'githubsubmission'),
         get_string('branch', 'githubsubmission'),
         get_string('submissiondate', 'githubsubmission'),
         get_string('actions')
     );
     $table->attributes['class'] = 'generaltable mod-githubsubmission-submissions';
+    $table->colclasses = array('', '', '', '', '', 'actions-column');
 
     foreach ($enrolledusers as $user) {
         $submission = $DB->get_record('githubsubmission_subs', array(
@@ -69,25 +71,69 @@ if (empty($enrolledusers)) {
         ));
 
         $row = array();
-        $row[] = fullname($user);
+
+        // Student name
+        $userurl = new moodle_url('/user/view.php', array('id' => $user->id, 'course' => $course->id));
+        $row[] = html_writer::link($userurl, fullname($user));
 
         if ($submission) {
+            // Submission status
+            $row[] = html_writer::tag('span', get_string('submissionstatussubmitted', 'githubsubmission'),
+                array('class' => 'badge badge-success'));
+
+            // Repository link
             $repolink = html_writer::link($submission->repositoryurl, $submission->repositoryowner . '/' . $submission->repositoryname,
-                array('target' => '_blank'));
+                array('target' => '_blank', 'class' => 'repository-link'));
             $row[] = $repolink;
-            $row[] = $submission->branch;
+
+            // Branch link
+            $branchurl = $submission->repositoryurl . '/tree/' . urlencode($submission->branch);
+            $branchlink = html_writer::link($branchurl, $submission->branch, array('target' => '_blank'));
+            $row[] = $branchlink;
+
+            // Submission date
             $row[] = userdate($submission->timesubmitted);
 
-            // View button
+            // Actions
+            $actions = array();
+
+            // View submission button
             $viewurl = new moodle_url('/mod/githubsubmission/view_submission.php', array(
                 'id' => $cm->id,
                 'userid' => $user->id
             ));
-            $row[] = html_writer::link($viewurl, get_string('viewsubmission', 'githubsubmission'), array('class' => 'btn btn-secondary'));
+            $actions[] = html_writer::link($viewurl, get_string('viewsubmission', 'githubsubmission'),
+                array('class' => 'btn btn-sm btn-secondary'));
+
+            // Grade button (if grading is enabled)
+            if ($githubsubmission->grade > 0) {
+                $gradeurl = new moodle_url('/mod/githubsubmission/grade.php', array(
+                    'id' => $cm->id,
+                    'userid' => $user->id
+                ));
+                $actions[] = html_writer::link($gradeurl, get_string('gradesubmission', 'githubsubmission'),
+                    array('class' => 'btn btn-sm btn-primary'));
+            }
+
+            // Download ZIP button
+            $downloadurl = $submission->repositoryurl . '/archive/refs/heads/' . urlencode($submission->branch) . '.zip';
+            $actions[] = html_writer::link($downloadurl, get_string('downloadrepo', 'githubsubmission'),
+                array('class' => 'btn btn-sm btn-info', 'target' => '_blank'));
+
+            // Codespaces button
+            $codespacesurl = 'https://github.com/codespaces/new?hide_repo_select=true&ref=' .
+                urlencode($submission->branch) . '&repo=' . $submission->repositoryowner . '/' . $submission->repositoryname;
+            $actions[] = html_writer::link($codespacesurl, get_string('openincodespaces', 'githubsubmission'),
+                array('class' => 'btn btn-sm btn-success', 'target' => '_blank'));
+
+            $row[] = implode(' ', $actions);
         } else {
+            // Not submitted
+            $row[] = html_writer::tag('span', get_string('submissionstatusnotsubmitted', 'githubsubmission'),
+                array('class' => 'badge badge-warning'));
             $row[] = '-';
             $row[] = '-';
-            $row[] = get_string('notsubmitted', 'githubsubmission');
+            $row[] = '-';
             $row[] = '-';
         }
 

@@ -73,10 +73,23 @@ if ($githubsubmission->intro) {
 $cansubmit = has_capability('mod/githubsubmission:submit', $context);
 
 if ($cansubmit) {
+    // Check if submissions are allowed yet
+    $now = time();
+    $submissionsopen = true;
+    if ($githubsubmission->allowsubmissionsfromdate && $now < $githubsubmission->allowsubmissionsfromdate) {
+        $submissionsopen = false;
+    }
+
     // Check if GitHub account is linked
     $islinked = token_manager::is_linked($USER->id);
 
-    if (!$islinked) {
+    if (!$submissionsopen) {
+        // Submissions not open yet
+        echo $OUTPUT->notification(
+            get_string('submissionsnotopen', 'githubsubmission', userdate($githubsubmission->allowsubmissionsfromdate)),
+            'info'
+        );
+    } else if (!$islinked) {
         // GitHub account not linked
         echo $OUTPUT->notification(get_string('githubnotlinked', 'githubsubmission'), 'warning');
         $linkurl = new moodle_url('/local/githubauth/link.php');
@@ -101,23 +114,58 @@ if ($cansubmit) {
 
             // Re-submit button
             $submiturl = new moodle_url('/mod/githubsubmission/submit.php', array('id' => $cm->id));
-            echo $OUTPUT->single_button($submiturl, get_string('resubmit', 'githubsubmission'), 'get');
+            echo $OUTPUT->single_button($submiturl, get_string('resubmit', 'githubsubmission'), 'get', array('primary' => true));
         } else {
             echo html_writer::tag('p', get_string('notsubmitted', 'githubsubmission'));
 
             // Submit button
             $submiturl = new moodle_url('/mod/githubsubmission/submit.php', array('id' => $cm->id));
-            echo $OUTPUT->single_button($submiturl, get_string('submitrepository', 'githubsubmission'), 'get');
+            echo $OUTPUT->single_button($submiturl, get_string('submitrepository', 'githubsubmission'), 'get', array('primary' => true));
         }
 
         echo html_writer::end_div();
     }
 }
 
-// Teachers can see grading link
+// Teachers can see submissions summary
 if (has_capability('mod/githubsubmission:grade', $context)) {
+    echo html_writer::start_div('submissions-summary-container');
+    echo html_writer::tag('h3', get_string('submissionsummary', 'githubsubmission'));
+
+    // Get enrolled students
+    $enrolledusers = get_enrolled_users($context, 'mod/githubsubmission:submit');
+    $totalstudents = count($enrolledusers);
+
+    // Get number of submissions
+    $submissions = $DB->count_records('githubsubmission_subs', array('githubsubmission' => $githubsubmission->id));
+
+    // Create summary table
+    $table = new html_table();
+    $table->attributes['class'] = 'generaltable submission-summary';
+    $table->data = array();
+
+    // Participants row
+    $row = array();
+    $row[] = get_string('numberofparticipants', 'githubsubmission');
+    $row[] = $totalstudents;
+    $table->data[] = $row;
+
+    // Submissions row
+    $row = array();
+    $row[] = get_string('numberofsubmissions', 'githubsubmission');
+    $a = new stdClass();
+    $a->submitted = $submissions;
+    $a->total = $totalstudents;
+    $row[] = get_string('numberofsubmittedsubmissions', 'githubsubmission', $a);
+    $table->data[] = $row;
+
+    echo html_writer::table($table);
+
+    // View all submissions button
     $gradingurl = new moodle_url('/mod/githubsubmission/grading.php', array('id' => $cm->id));
-    echo $OUTPUT->single_button($gradingurl, get_string('submissions', 'githubsubmission'), 'get');
+    echo $OUTPUT->single_button($gradingurl, get_string('viewallsubmissions', 'githubsubmission'), 'get', array('primary' => true));
+
+    echo html_writer::end_div();
 }
 
 echo $OUTPUT->footer();

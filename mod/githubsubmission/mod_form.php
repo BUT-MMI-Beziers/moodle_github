@@ -59,6 +59,10 @@ class mod_githubsubmission_mod_form extends moodleform_mod {
         // Availability section
         $mform->addElement('header', 'availability', get_string('availability', 'assign'));
 
+        // Allow submissions from date
+        $mform->addElement('date_time_selector', 'allowsubmissionsfromdate', get_string('allowsubmissionsfromdate', 'githubsubmission'), array('optional' => true));
+        $mform->addHelpButton('allowsubmissionsfromdate', 'allowsubmissionsfromdate', 'githubsubmission');
+
         // Due date
         $mform->addElement('date_time_selector', 'duedate', get_string('duedate', 'githubsubmission'), array('optional' => true));
         $mform->addHelpButton('duedate', 'duedate', 'githubsubmission');
