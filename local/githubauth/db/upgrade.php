@@ -62,5 +62,27 @@ function xmldb_local_githubauth_upgrade($oldversion) {
         upgrade_plugin_savepoint(true, 2025111804, 'local', 'githubauth');
     }
 
+    if ($oldversion < 2025111907) {
+        // Define field refreshtoken to be added to local_githubauth_tokens.
+        $table = new xmldb_table('local_githubauth_tokens');
+        $field = new xmldb_field('refreshtoken', XMLDB_TYPE_TEXT, null, null, null, null, null, 'lastvalidated');
+
+        // Conditionally launch add field refreshtoken.
+        if (!$dbman->field_exists($table, $field)) {
+            $dbman->add_field($table, $field);
+        }
+
+        // Define field expiresat to be added to local_githubauth_tokens.
+        $field2 = new xmldb_field('expiresat', XMLDB_TYPE_INTEGER, '10', null, null, null, null, 'refreshtoken');
+
+        // Conditionally launch add field expiresat.
+        if (!$dbman->field_exists($table, $field2)) {
+            $dbman->add_field($table, $field2);
+        }
+
+        // Githubauth savepoint reached.
+        upgrade_plugin_savepoint(true, 2025111907, 'local', 'githubauth');
+    }
+
     return true;
 }

@@ -121,6 +121,47 @@ class github_api {
     }
 
     /**
+     * Refresh an access token using a refresh token
+     *
+     * @param string $refreshtoken The refresh token
+     * @return array|false Token data with new access_token, expires_in, refresh_token or false on failure
+     */
+    public static function refresh_access_token($refreshtoken) {
+        $clientid = get_config('local_githubauth', 'clientid');
+        $clientsecret = get_config('local_githubauth', 'clientsecret');
+
+        $curl = new \curl();
+        $curl->setHeader('Accept: application/json');
+
+        $params = [
+            'client_id' => $clientid,
+            'client_secret' => $clientsecret,
+            'grant_type' => 'refresh_token',
+            'refresh_token' => $refreshtoken
+        ];
+
+        $response = $curl->post(self::OAUTH_BASE . '/access_token', $params);
+
+        if ($curl->error) {
+            debugging('GitHub token refresh error: ' . $curl->error, DEBUG_DEVELOPER);
+            return false;
+        }
+
+        $data = json_decode($response, true);
+
+        if (isset($data['error'])) {
+            debugging('GitHub token refresh failed: ' . ($data['error_description'] ?? $data['error']), DEBUG_DEVELOPER);
+            return false;
+        }
+
+        if (isset($data['access_token'])) {
+            return $data;
+        }
+
+        return false;
+    }
+
+    /**
      * Get authenticated user information
      *
      * @return object|false User data or false on failure
