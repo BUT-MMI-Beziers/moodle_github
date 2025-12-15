@@ -92,12 +92,16 @@ if ($code) {
         $githubuser = $api->get_user();
 
         if ($githubuser && isset($githubuser->login)) {
-            // Save token
+            // Save token with all available data
             $scope = $tokendata['scope'] ?? '';
             $tokentype = $tokendata['token_type'] ?? 'bearer';
 
             // Retrieve installation ID from session if available
             $installationid = $SESSION->githubauth_installation_id ?? null;
+
+            // Extract refresh token and expiry if provided (GitHub Apps provide these)
+            $refreshtoken = $tokendata['refresh_token'] ?? null;
+            $expiresin = isset($tokendata['expires_in']) ? (int)$tokendata['expires_in'] : null;
 
             $success = token_manager::save_token(
                 $USER->id,
@@ -105,7 +109,9 @@ if ($code) {
                 $githubuser->login,
                 $tokentype,
                 $scope,
-                $installationid
+                $installationid,
+                $refreshtoken,
+                $expiresin
             );
 
             // Clean up session variables
