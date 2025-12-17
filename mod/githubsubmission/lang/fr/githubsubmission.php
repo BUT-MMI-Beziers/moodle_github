@@ -115,6 +115,7 @@ $string['error:submitfailed'] = 'Échec de la soumission du dépôt';
 $string['error:norepoaccess'] = 'Impossible d\'accéder au dépôt';
 $string['error:invalidrepo'] = 'Dépôt invalide';
 $string['error:studenttokennotfound'] = 'Jeton GitHub de l\'étudiant non trouvé';
+$string['error:studentneedsrelink'] = 'L\'étudiant {$a} doit reconnecter son compte GitHub. Veuillez lui demander d\'aller dans les paramètres de son profil et de lier à nouveau son compte GitHub.';
 $string['error:cannotloadrepository'] = 'Impossible de charger le contenu du dépôt';
 $string['error:cannotloadcommits'] = 'Impossible de charger l\'historique des commits';
 

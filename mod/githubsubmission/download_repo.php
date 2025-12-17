@@ -50,8 +50,13 @@ if (!$submission) {
     print_error('No submission found for this user');
 }
 
-// Get student's token
-$tokenrecord = $DB->get_record('local_githubauth_tokens', array('userid' => $userid));
+// Ensure student's token is valid (this will refresh it if expired)
+if (!token_manager::ensure_valid_token($userid)) {
+    print_error(get_string('error:studenttokennotfound', 'githubsubmission'));
+}
+
+// Get student's token (now guaranteed to be valid/refreshed)
+$tokenrecord = token_manager::get_token($userid);
 if (!$tokenrecord) {
     print_error(get_string('error:studenttokennotfound', 'githubsubmission'));
 }

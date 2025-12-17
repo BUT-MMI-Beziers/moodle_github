@@ -83,10 +83,17 @@ $failedcount = 0;
 foreach ($submissions as $submission) {
     $user = $submission->user;
 
-    // Get student's token
-    $tokenrecord = $DB->get_record('local_githubauth_tokens', array('userid' => $user->id));
+    // Ensure student's token is valid (this will refresh it if expired)
+    if (!token_manager::ensure_valid_token($user->id)) {
+        debugging("Skipping {$user->id}: no valid GitHub token or refresh failed", DEBUG_DEVELOPER);
+        $failedcount++;
+        continue;
+    }
+
+    // Get student's token (now guaranteed to be valid/refreshed)
+    $tokenrecord = token_manager::get_token($user->id);
     if (!$tokenrecord) {
-        debugging("Skipping {$user->id}: no GitHub token", DEBUG_DEVELOPER);
+        debugging("Skipping {$user->id}: token not found after validation", DEBUG_DEVELOPER);
         $failedcount++;
         continue;
     }

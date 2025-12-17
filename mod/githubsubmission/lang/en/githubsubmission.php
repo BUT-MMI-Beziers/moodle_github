@@ -115,6 +115,7 @@ $string['error:submitfailed'] = 'Failed to submit repository';
 $string['error:norepoaccess'] = 'Could not access repository';
 $string['error:invalidrepo'] = 'Invalid repository';
 $string['error:studenttokennotfound'] = 'Student GitHub token not found';
+$string['error:studentneedsrelink'] = 'The student {$a} needs to re-link their GitHub account. Please ask them to go to their profile settings and link their GitHub account again.';
 $string['error:cannotloadrepository'] = 'Cannot load repository contents';
 $string['error:cannotloadcommits'] = 'Cannot load commit history';
 
