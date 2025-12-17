@@ -91,8 +91,10 @@ if ($cansubmit) {
         );
     } else if (!$islinked) {
         // GitHub account not linked
+        // Pass the submit page URL as returnurl so user is redirected there after linking
         echo $OUTPUT->notification(get_string('githubnotlinked', 'githubsubmission'), 'warning');
-        $linkurl = new moodle_url('/local/githubauth/link.php');
+        $submiturl = new moodle_url('/mod/githubsubmission/submit.php', array('id' => $cm->id));
+        $linkurl = new moodle_url('/local/githubauth/link.php', array('returnurl' => $submiturl->out_as_local_url()));
         echo $OUTPUT->single_button($linkurl, get_string('linkgithubaccount', 'githubsubmission'), 'get');
     } else {
         // Get existing submission

@@ -30,6 +30,7 @@ use local_githubauth\token_manager;
 require_login();
 
 $unlink = optional_param('unlink', 0, PARAM_INT);
+$returnurl = optional_param('returnurl', '', PARAM_LOCALURL);
 
 $PAGE->set_context(context_user::instance($USER->id));
 $PAGE->set_url(new moodle_url('/local/githubauth/link.php'));
@@ -55,9 +56,25 @@ if ($unlink && confirm_sesskey()) {
     redirect($PAGE->url, get_string('unlinksuccess', 'local_githubauth'), null, \core\output\notification::NOTIFY_SUCCESS);
 }
 
-echo $OUTPUT->header();
+// Store return URL in session if provided
+if (!empty($returnurl)) {
+    $SESSION->githubauth_returnurl = $returnurl;
+}
 
+// If user is not linked and a return URL was provided, redirect directly to OAuth
+// This provides a better UX when coming from submission pages
 $token = token_manager::get_token($USER->id);
+if (!$token && !empty($SESSION->githubauth_returnurl)) {
+    // Generate state for CSRF protection
+    $state = bin2hex(random_bytes(16));
+    $SESSION->githubauth_state = $state;
+
+    // Redirect directly to GitHub OAuth
+    $authurl = github_api::get_authorization_url($state);
+    redirect($authurl);
+}
+
+echo $OUTPUT->header();
 
 if ($token) {
     // Account is linked - check if token is still valid
