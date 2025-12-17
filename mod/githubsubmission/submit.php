@@ -41,10 +41,13 @@ require_capability('mod/githubsubmission:submit', $context);
 
 // Check if GitHub account is linked
 if (!token_manager::is_linked($USER->id)) {
-    redirect(new moodle_url('/local/githubauth/link.php'),
+    // Redirect to link page with returnurl to come back here after linking
+    $returnurl = new moodle_url('/mod/githubsubmission/submit.php', array('id' => $cm->id));
+    $linkurl = new moodle_url('/local/githubauth/link.php', array('returnurl' => $returnurl->out_as_local_url()));
+    redirect($linkurl,
         get_string('githubnotlinked', 'githubsubmission'),
         null,
-        \core\output\notification::NOTIFY_ERROR);
+        \core\output\notification::NOTIFY_WARNING);
 }
 
 // Page setup

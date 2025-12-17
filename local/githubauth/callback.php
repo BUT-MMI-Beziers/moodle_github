@@ -119,18 +119,42 @@ if ($code) {
             unset($SESSION->githubauth_setup_action);
 
             if ($success) {
-                redirect(new moodle_url('/local/githubauth/link.php'),
-                    get_string('linksuccess', 'local_githubauth'),
-                    null,
-                    \core\output\notification::NOTIFY_SUCCESS);
+                // Check if we have a return URL stored (from submission page flow)
+                $returnurl = $SESSION->githubauth_returnurl ?? null;
+                unset($SESSION->githubauth_returnurl);
+
+                if (!empty($returnurl)) {
+                    // Redirect back to the original page (e.g., submission form)
+                    redirect(new moodle_url($returnurl),
+                        get_string('linksuccess', 'local_githubauth'),
+                        null,
+                        \core\output\notification::NOTIFY_SUCCESS);
+                } else {
+                    // Default redirect to link page
+                    redirect(new moodle_url('/local/githubauth/link.php'),
+                        get_string('linksuccess', 'local_githubauth'),
+                        null,
+                        \core\output\notification::NOTIFY_SUCCESS);
+                }
             }
         }
     }
 
-    redirect(new moodle_url('/local/githubauth/link.php'),
-        get_string('linkerror', 'local_githubauth'),
-        null,
-        \core\output\notification::NOTIFY_ERROR);
+    // Handle error - check for return URL to provide better UX
+    $returnurl = $SESSION->githubauth_returnurl ?? null;
+    unset($SESSION->githubauth_returnurl);
+
+    if (!empty($returnurl)) {
+        redirect(new moodle_url($returnurl),
+            get_string('linkerror', 'local_githubauth'),
+            null,
+            \core\output\notification::NOTIFY_ERROR);
+    } else {
+        redirect(new moodle_url('/local/githubauth/link.php'),
+            get_string('linkerror', 'local_githubauth'),
+            null,
+            \core\output\notification::NOTIFY_ERROR);
+    }
 }
 
 redirect(new moodle_url('/'));
