@@ -54,10 +54,27 @@ if (!$submission) {
     print_error('No submission found for this user');
 }
 
-// Get student's API instance
+// Get student's API instance (this will refresh the token if needed)
 $api = token_manager::get_api_for_user($userid);
 if (!$api) {
-    print_error(get_string('error:studenttokennotfound', 'githubsubmission'));
+    // Token is invalid or missing - show helpful error page
+    $PAGE->set_url('/mod/githubsubmission/repository_viewer.php', array('id' => $cm->id, 'userid' => $userid));
+    $PAGE->set_title(format_string($githubsubmission->name));
+    $PAGE->set_heading(format_string($course->fullname));
+    $PAGE->set_context($context);
+
+    echo $OUTPUT->header();
+    echo $OUTPUT->notification(get_string('error:studenttokennotfound', 'githubsubmission'), 'error');
+
+    // Show message explaining the student needs to re-link their GitHub account
+    echo html_writer::tag('p', get_string('error:studentneedsrelink', 'githubsubmission', fullname($student)));
+
+    // Back button
+    $gradingurl = new moodle_url('/mod/githubsubmission/grading.php', array('id' => $cm->id));
+    echo $OUTPUT->single_button($gradingurl, get_string('back'), 'get');
+
+    echo $OUTPUT->footer();
+    exit;
 }
 
 // Use submission branch if ref not specified

@@ -93,7 +93,7 @@ $table->data[] = array(
 
 echo html_writer::table($table);
 
-// Try to get recent commits if we have access
+// Try to get recent commits if we have access (this will refresh the token if needed)
 $api = token_manager::get_api_for_user($userid);
 if ($api) {
     $commits = $api->get_commits($submission->repositoryowner, $submission->repositoryname, $submission->branch, 10);
@@ -117,6 +117,9 @@ if ($api) {
 
         echo html_writer::table($committable);
     }
+} else {
+    // Show warning that we can't access the repository via API
+    echo $OUTPUT->notification(get_string('error:studentneedsrelink', 'githubsubmission', fullname($user)), 'warning');
 }
 
 echo html_writer::end_div();
