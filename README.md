@@ -21,8 +21,9 @@ Module d'activité qui permet :
 
 ## Compatibilité
 
-- Moodle 3.11+
-- PHP 7.3+
+- Moodle 3.11+ (4.5 LTS recommandé)
+- PHP 7.3+ avec les extensions `curl`, `zip` et `sodium`
+- `git` 2.31+ sur le serveur, exécutable par PHP (`proc_open`), pour les téléchargements ZIP des dépôts privés
 
 ## Installation
 
@@ -132,45 +133,19 @@ cp -r mod/githubsubmission /path/to/moodle/mod/
 
 ## Structure des fichiers
 
-```
-moodle_github/
-├── local/
-│   └── githubauth/
-│       ├── classes/
-│       │   ├── github_api.php      # API GitHub
-│       │   └── token_manager.php   # Gestion des tokens
-│       ├── db/
-│       │   ├── access.php          # Permissions
-│       │   └── install.xml         # Schéma BDD
-│       ├── lang/
-│       │   └── en/
-│       │       └── local_githubauth.php
-│       ├── callback.php            # Callback OAuth
-│       ├── link.php                # Page de liaison de compte
-│       ├── settings.php            # Configuration
-│       └── version.php
-│
-└── mod/
-    └── githubsubmission/
-        ├── classes/
-        │   ├── event/
-        │   │   └── course_module_viewed.php
-        │   └── submit_form.php     # Formulaire de soumission
-        ├── db/
-        │   ├── access.php
-        │   └── install.xml
-        ├── lang/
-        │   └── en/
-        │       └── githubsubmission.php
-        ├── grading.php             # Interface de notation
-        ├── index.php               # Liste des instances
-        ├── lib.php                 # Fonctions principales
-        ├── mod_form.php            # Formulaire de configuration
-        ├── submit.php              # Page de soumission
-        ├── view.php                # Vue principale
-        ├── view_submission.php     # Vue d'une soumission
-        └── version.php
-```
+L'arborescence détaillée est décrite dans [CLAUDE.md](CLAUDE.md#directory-layout). En résumé :
+
+- `local/githubauth/` : liaison du compte GitHub (OAuth / GitHub App), stockage chiffré des tokens ;
+- `mod/githubsubmission/` : activité de rendu, visualiseur de dépôt, téléchargements ZIP, notation ;
+- `scripts/` et `tests/` : version, contrôles et tests exécutables sans Moodle ;
+- `docs/AUDIT.md` : rapport d'audit (novembre 2026) et dette technique restante.
+
+## Règles de remise
+
+- Avant la date d'ouverture : rendu impossible.
+- Après la date de remise : rendu fermé, sauf si « Autoriser les remises en retard » est activé (le rendu est alors marqué « En retard »).
+- Après la date limite : rendu fermé dans tous les cas.
+- Au rendu, le dernier commit de la branche est enregistré : le visualiseur et les ZIP montrent **ce commit** par défaut. Un sélecteur permet de consulter l'état actuel des branches.
 
 ## Tables de base de données
 
@@ -179,7 +154,7 @@ Stocke les tokens OAuth des utilisateurs :
 - `id` : ID unique
 - `userid` : ID de l'utilisateur Moodle
 - `githubusername` : Nom d'utilisateur GitHub
-- `accesstoken` : Token d'accès (crypté)
+- `accesstoken` / `refreshtoken` : tokens chiffrés avec la clé du site (`\core\encryption`)
 - `tokentype` : Type de token (bearer)
 - `scope` : Portée du token
 - `timecreated` : Date de création
@@ -191,7 +166,9 @@ Instances d'activités :
 - `course` : ID du cours
 - `name` : Nom de l'activité
 - `intro` : Description
-- `grade` : Note maximale
+- `grade` : Note maximale (négatif = barème)
+- `allowsubmissionsfromdate` : Date d'ouverture
+- `completionsubmit` : Achèvement au rendu
 - `duedate` : Date limite
 - `cutoffdate` : Date de fermeture
 - `allowlatesubmissions` : Autoriser les soumissions tardives
@@ -206,14 +183,17 @@ Soumissions des étudiants :
 - `repositoryname` : Nom du dépôt
 - `branch` : Branche soumise
 - `commitsha` : SHA du commit
-- `timesubmitted` : Date de soumission
+- `timesubmitted` / `timemodified` : Dates du premier et du dernier rendu
 
 ## Sécurité
 
 ### Tokens d'accès
-- Les tokens sont stockés en base de données
-- Accès restreint aux API GitHub selon les permissions OAuth
+- Les tokens sont chiffrés en base avec la clé du site (`$CFG->dataroot/secret/key`) : **conservez cette clé lors d'une migration de serveur**, sinon les étudiants devront relier leur compte
+- Ils ne sont jamais placés dans une URL ni sur une ligne de commande (le ZIP téléchargé ne contient aucun identifiant)
+- Un token n'est supprimé que si GitHub le rejette (HTTP 401) et qu'il ne peut pas être rafraîchi
+- « Déconnecter le compte GitHub » révoque le token chez GitHub
 - Portée minimale : lecture seule des dépôts
+- Données personnelles déclarées à l'API Privacy de Moodle (export et suppression RGPD)
 
 ### Permissions Moodle
 - `local/githubauth:manage` : Gérer la configuration (administrateurs)
@@ -307,6 +287,9 @@ git checkout -b feat/my-feature
 
 # Faire vos modifications
 # ...
+
+# Vérifier (lint, schémas, chaînes de langue, tests autonomes)
+scripts/check.sh
 
 # Commit avec conventional commits
 git commit -m "feat(scope): description"

@@ -7,8 +7,48 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+Audit and refactoring, see [docs/AUDIT.md](docs/AUDIT.md) for the full report.
+
+### Security
+- Student access tokens no longer leak into downloaded ZIPs (`.git/config`), process lists or debug output:
+  git receives the token through its environment.
+- Stored XSS fixed in the repository viewer (file and branch names) and in submission links
+  (user supplied repository URL).
+- OAuth login CSRF fixed: an authorization code is only exchanged with the session's single-use state.
+- Symlinks committed in a repository can no longer make the server package local files.
+- Access and refresh tokens are encrypted at rest with the site key (existing tokens are migrated).
+- Capability checks added to the account linking pages.
+
+### Fixed
+- Course backup, import and copy crashed on courses containing the activity (backup code was missing).
+- Tokens were deleted on GitHub rate limits and network errors; only a rejected token (HTTP 401) is
+  now discarded, after a refresh attempt. Concurrent refreshes are serialised.
+- Due date, cut-off date and "allow late submissions" are enforced; the opening date is enforced on
+  the submission page too. Late submissions are flagged.
+- The repository viewer and downloads show the commit recorded at submission time instead of the
+  current branch head.
+- Activity completion: the "submit a repository" rule is stored and evaluated, completion is updated
+  on submission and view-only completion works.
+- GitHub error documents are no longer treated as data; branches are verified on submission;
+  repositories and branches are paginated.
+- Grading: input validation (localised decimals), grade 0 displayed, scales supported, regrading no
+  longer wipes grades.
+- Branch selector, Codespaces link, duplicate student names in "Download all", redirect after output
+  on the account page, HTTP timeouts.
+- Minimum Moodle version is really 3.11 (it was declared as 3.10).
+
 ### Added
-- Initial implementation of GitHub submission plugins for Moodle
+- Privacy API providers (GDPR export and deletion) for both plugins; tokens of deleted users are removed.
+- Backup/restore and course reset support.
+- Submission created/updated events, instance list viewed event.
+- Activity dates on the course page, "Submissions" entry in the activity navigation.
+- "Disconnect GitHub account" button (revokes the token on GitHub).
+- `scripts/check.sh`, standalone test suite and CI workflow.
+
+### Changed
+- Git 2.31 or later is required on the server to download private repositories.
+- Repository viewer rewritten (AMD commit graph, no inline JavaScript or CSS).
+- Unused page `view_submission.php` and dead code removed.
 
 ## [1.0.0] - 2025-11-18
 
