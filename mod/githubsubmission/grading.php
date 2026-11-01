@@ -68,8 +68,9 @@ if (!$users) {
 }
 
 if (array_intersect_key($allsubmissions, $users)) {
-    echo html_writer::div(html_writer::link(new moodle_url('/mod/githubsubmission/download_all.php', ['id' => $cm->id]),
-        get_string('downloadallzip', 'githubsubmission'), ['class' => 'btn btn-primary']), 'mb-3');
+    $downloadallurl = new moodle_url('/mod/githubsubmission/download_all.php', ['id' => $cm->id, 'sesskey' => sesskey()]);
+    echo html_writer::div(html_writer::link($downloadallurl, get_string('downloadallzip', 'githubsubmission'),
+        ['class' => 'btn btn-primary']), 'mb-3');
 }
 
 $table = new html_table();
@@ -112,7 +113,7 @@ foreach ($users as $user) {
             ['id' => $cm->id, 'userid' => $userid]), get_string('viewsubmission', 'githubsubmission'),
             ['class' => 'btn btn-sm btn-secondary']);
         $actions[] = html_writer::link(new moodle_url('/mod/githubsubmission/download_repo.php',
-            ['id' => $cm->id, 'userid' => $userid]), get_string('downloadrepo', 'githubsubmission'),
+            ['id' => $cm->id, 'userid' => $userid, 'sesskey' => sesskey()]), get_string('downloadrepo', 'githubsubmission'),
             ['class' => 'btn btn-sm btn-secondary']);
     } else {
         array_push($row, '-', '-', '-', '-');

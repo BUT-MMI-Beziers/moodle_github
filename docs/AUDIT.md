@@ -13,7 +13,13 @@ l'ensemble des points listés ci-dessous sauf mention contraire.
     vraies classes du plugin avec des bouchons Moodle (base en mémoire, faux client HTTP) ;
   - un test d'intégration réel de l'archiveur Git (`--network`) : clone d'un dépôt public GitHub,
     checkout du commit rendu, contrôle de `.git/config` et du contenu du ZIP ;
-  - des tests unitaires du graphe de commits (`tests/js/gitgraph_test.js`).
+  - des tests unitaires du graphe de commits (`tests/js/gitgraph_test.js`) ;
+  - une relecture indépendante de la version refondue. Elle a relevé six points, tous corrigés :
+    une XSS introduite par la refonte dans le nouveau sélecteur de version (le template core
+    `single_select` n'échappe pas les libellés), la suppression d'un token si le rafraîchissement
+    échouait pendant une panne de GitHub, une boucle de redirection en cas d'échec de liaison, des
+    noms accentués tronqués par `escapeshellarg()` en locale C (téléchargements en échec), un id
+    d'installation non vérifié et des téléchargements déclenchables sans `sesskey`.
 - **À faire avant mise en production** : la recette manuelle en fin de document, sur un Moodle réel
   (idéalement 4.5 LTS et la plus ancienne version encore utilisée).
 
@@ -34,7 +40,7 @@ l'ensemble des points listés ci-dessous sauf mention contraire.
 | # | Constat | Impact | Correction |
 |---|---------|--------|------------|
 | E1 | `callback.php` ne vérifiait le `state` OAuth **que s'il était présent**. | CSRF de liaison : un lien forgé lie le compte Moodle d'une victime au GitHub de l'attaquant. | Un code n'est échangé qu'avec le `state` à usage unique de la session (`hash_equals`). Les retours d'installation de la GitHub App sans `state` relancent une autorisation OAuth propre (garde anti-boucle). |
-| E2 | Toute réponse 403 (limite de débit) ou erreur réseau était interprétée comme « token invalide » et **supprimait le token**. | Étudiants déliés en masse quand l'API GitHub sature ; enseignants bloqués. | Seul un HTTP 401 invalide un token, après une tentative de rafraîchissement. |
+| E2 | Toute réponse 403 (limite de débit) ou erreur réseau était interprétée comme « token invalide » et **supprimait le token**. | Étudiants déliés en masse quand l'API GitHub sature ; enseignants bloqués. | Seul un HTTP 401 invalide un token, et il n'est supprimé que si GitHub rejette aussi le refresh token (`bad_refresh_token`). Une panne de l'endpoint OAuth ou un mauvais secret client ne supprime rien. |
 | E3 | Dates jamais appliquées : date limite et « retards autorisés » ignorés ; la date d'ouverture n'était vérifiée que dans `view.php`, pas dans `submit.php`. | Rendu possible à tout moment par URL directe. | Règles centralisées (`submission_window`) et appliquées dans `submit.php` ; rendus en retard signalés. |
 | E4 | Le visualiseur et les téléchargements utilisaient la tête de branche, pas le commit enregistré au rendu. | Un étudiant pouvait pousser après l'échéance : l'enseignant évaluait le nouveau code. | Visualiseur et ZIP épinglés sur le commit rendu ; un sélecteur permet de voir l'état actuel des branches, avec avertissement. |
 | E5 | Tokens d'accès et de rafraîchissement stockés en clair. | Une sauvegarde ou un dump SQL expose les accès GitHub de tous les étudiants. | Chiffrement au repos via `\core\encryption` (clé du site) ; l'upgrade chiffre les tokens existants. |
@@ -54,7 +60,7 @@ l'ensemble des points listés ci-dessous sauf mention contraire.
 | M8 | Segments d'URL d'API non encodés (chemins avec espace, `?`, `#` cassés ; noms injectables dans le chemin). | Encodage segment par segment. |
 | M9 | Sélecteur de branche : `selected=""` sur toutes les options (la dernière toujours sélectionnée). | `single_select` natif. |
 | M10 | `requires = 2020110900` = Moodle **3.10**, alors que 3.11 est annoncé (et requis par les API utilisées). | `2021051700` (3.11.0). |
-| M11 | « Tout télécharger » : deux homonymes → le second clone échouait ; échecs silencieux ; fichiers temporaires laissés en cas d'erreur. | Dossiers suffixés par l'id, `_summary.txt` dans l'archive, `make_request_directory()`. |
+| M11 | « Tout télécharger » : deux homonymes → le second clone échouait ; échecs silencieux ; fichiers temporaires laissés en cas d'erreur. Téléchargements déclenchables par une requête intersite (GET sans `sesskey`). | Dossiers suffixés par l'id, `_summary.txt` dans l'archive, `make_request_directory()`, `sesskey` exigé. Les chemins ne passent plus par le shell (noms accentués). |
 | M12 | Lien Codespaces invalide (le paramètre `repo` attend un id numérique). | `codespaces.new/{owner}/{repo}/tree/{branch}`. |
 | M13 | Pas de timeout HTTP : une API GitHub lente bloquait les pages. | Timeouts 5 s / 20 s. |
 
@@ -101,7 +107,8 @@ l'ensemble des points listés ci-dessous sauf mention contraire.
 - [ ] Rendu d'un dépôt privé ; branche vide ; branche inexistante (erreur).
 - [ ] Rendu impossible avant ouverture, après échéance (retards interdits), après date limite.
 - [ ] Visualiseur : commit rendu par défaut, bascule sur une branche, fichier nommé `<b>x</b>.txt` affiché littéralement.
-- [ ] ZIP individuel et global : `.git/config` sans token, `_summary.txt`, homonymes.
+- [ ] ZIP individuel et global : `.git/config` sans token, `_summary.txt`, homonymes, étudiant au nom accentué.
+- [ ] Annuler l'autorisation sur GitHub : retour sur la page du compte avec un message, sans boucle.
 - [ ] Notation sur 20 avec virgule (`12,5`), note 0, barème, effacement.
 - [ ] Achèvement « rendre un dépôt » et « consulter » seul.
 - [ ] Sauvegarde/restauration et copie du cours, avec et sans données utilisateur.

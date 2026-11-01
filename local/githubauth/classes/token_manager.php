@@ -46,6 +46,15 @@ class token_manager {
     /** @var int Seconds to wait for the per-user refresh lock */
     const LOCK_TIMEOUT = 15;
 
+    /** @var int The user now has a fresh token */
+    const REFRESH_OK = 1;
+
+    /** @var int The token cannot be refreshed (no refresh token, or GitHub rejected it) */
+    const REFRESH_REJECTED = 0;
+
+    /** @var int Transient failure (network, GitHub outage, lock busy): keep the token */
+    const REFRESH_FAILED = -1;
+
     /**
      * Save or update a user's token.
      *
@@ -187,34 +196,37 @@ class token_manager {
      *
      * @param int $userid Moodle user ID
      * @param string|null $staletoken Access token the caller considers stale
-     * @return bool True if the user now has a fresh token
+     * @return int One of the REFRESH_* constants
      */
-    public static function refresh_token(int $userid, ?string $staletoken = null): bool {
+    public static function refresh_token(int $userid, ?string $staletoken = null): int {
         $lockfactory = \core\lock\lock_config::get_lock_factory('local_githubauth_refresh');
         $lock = $lockfactory->get_lock('user' . $userid, self::LOCK_TIMEOUT);
         if (!$lock) {
             debugging('Could not acquire the GitHub token refresh lock for user ' . $userid, DEBUG_DEVELOPER);
-            return false;
+            return self::REFRESH_FAILED;
         }
 
         try {
             $token = self::get_token($userid);
             if (!$token) {
-                return false;
+                return self::REFRESH_REJECTED;
             }
             if ($staletoken !== null && $token->accesstoken !== $staletoken) {
-                return true; // Refreshed by a concurrent request while we were waiting.
+                return self::REFRESH_OK; // Refreshed by a concurrent request while we were waiting.
             }
             if (empty($token->refreshtoken)) {
-                return false;
+                return self::REFRESH_REJECTED;
             }
 
             $newtoken = github_api::refresh_access_token($token->refreshtoken);
+            if ($newtoken === null) {
+                return self::REFRESH_REJECTED;
+            }
             if (!$newtoken) {
-                return false;
+                return self::REFRESH_FAILED;
             }
 
-            return self::save_token(
+            $saved = self::save_token(
                 $userid,
                 $newtoken['access_token'],
                 $token->githubusername,
@@ -224,6 +236,7 @@ class token_manager {
                 $newtoken['refresh_token'] ?? null,
                 isset($newtoken['expires_in']) ? (int)$newtoken['expires_in'] : null
             );
+            return $saved ? self::REFRESH_OK : self::REFRESH_FAILED;
         } finally {
             $lock->release();
         }
@@ -232,9 +245,10 @@ class token_manager {
     /**
      * Get a token record that is valid for API calls, refreshing it when needed.
      *
-     * The token is deleted only when GitHub explicitly rejects it and it cannot be
-     * refreshed. Network errors and rate limits keep the token (the subsequent API call
-     * will fail on its own and the caller reports it).
+     * The token is deleted only when GitHub explicitly rejects it (HTTP 401) and its refresh
+     * token is missing or rejected too. Network errors, rate limits and GitHub outages never
+     * delete a token: the method returns the token (or false when it is known to be expired)
+     * and the caller reports the failure.
      *
      * @param int $userid Moodle user ID whose token is required (the student, when a teacher views a submission)
      * @param bool $force Ignore the validation cache
@@ -247,11 +261,11 @@ class token_manager {
         }
 
         if (self::is_token_expired($token)) {
-            if (self::refresh_token($userid, $token->accesstoken)) {
-                return self::get_token($userid);
+            $result = self::refresh_token($userid, $token->accesstoken);
+            if ($result === self::REFRESH_FAILED && !self::is_token_expired($token, 0)) {
+                return $token; // Inside the safety margin: still usable while GitHub is unreachable.
             }
-            // The validation cache cannot be trusted for an expired token.
-            $force = true;
+            return self::handle_refresh($userid, $result);
         }
 
         if (!$force && !empty($token->lastvalidated) && (time() - $token->lastvalidated) < self::VALIDATION_CACHE) {
@@ -268,11 +282,25 @@ class token_manager {
         }
 
         // GitHub rejected the token: last chance is a refresh.
-        if (self::refresh_token($userid, $token->accesstoken)) {
+        return self::handle_refresh($userid, self::refresh_token($userid, $token->accesstoken));
+    }
+
+    /**
+     * Outcome of a refresh attempt for get_valid_token().
+     *
+     * @param int $userid
+     * @param int $result REFRESH_* constant
+     * @return \stdClass|false
+     */
+    private static function handle_refresh(int $userid, int $result) {
+        if ($result === self::REFRESH_OK) {
             return self::get_token($userid);
         }
-        debugging('GitHub token of user ' . $userid . ' was rejected and could not be refreshed, deleting it', DEBUG_DEVELOPER);
-        self::delete_token($userid);
+        if ($result === self::REFRESH_REJECTED) {
+            debugging('GitHub token of user ' . $userid . ' is no longer usable, deleting it', DEBUG_DEVELOPER);
+            self::delete_token($userid);
+        }
+        // Transient failure: keep the token for a later attempt, but it cannot be used now.
         return false;
     }
 

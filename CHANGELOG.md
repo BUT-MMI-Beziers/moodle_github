@@ -17,12 +17,12 @@ Audit and refactoring, see [docs/AUDIT.md](docs/AUDIT.md) for the full report.
 - OAuth login CSRF fixed: an authorization code is only exchanged with the session's single-use state.
 - Symlinks committed in a repository can no longer make the server package local files.
 - Access and refresh tokens are encrypted at rest with the site key (existing tokens are migrated).
-- Capability checks added to the account linking pages.
+- Capability checks added to the account linking pages; repository downloads require a sesskey.
 
 ### Fixed
 - Course backup, import and copy crashed on courses containing the activity (backup code was missing).
-- Tokens were deleted on GitHub rate limits and network errors; only a rejected token (HTTP 401) is
-  now discarded, after a refresh attempt. Concurrent refreshes are serialised.
+- Tokens were deleted on GitHub rate limits and network errors; a token is now discarded only when
+  GitHub rejects both the token and its refresh token. Concurrent refreshes are serialised.
 - Due date, cut-off date and "allow late submissions" are enforced; the opening date is enforced on
   the submission page too. Late submissions are flagged.
 - The repository viewer and downloads show the commit recorded at submission time instead of the
@@ -33,8 +33,8 @@ Audit and refactoring, see [docs/AUDIT.md](docs/AUDIT.md) for the full report.
   repositories and branches are paginated.
 - Grading: input validation (localised decimals), grade 0 displayed, scales supported, regrading no
   longer wipes grades.
-- Branch selector, Codespaces link, duplicate student names in "Download all", redirect after output
-  on the account page, HTTP timeouts.
+- Branch selector, Codespaces link, duplicate and accented student names in downloads, redirect after
+  output on the account page, redirect loop when linking fails, HTTP timeouts.
 - Minimum Moodle version is really 3.11 (it was declared as 3.10).
 
 ### Added

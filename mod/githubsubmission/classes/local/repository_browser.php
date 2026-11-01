@@ -150,6 +150,8 @@ class repository_browser {
     public function render_ref_selector(string $tab): string {
         global $OUTPUT;
 
+        // The core single_select template prints option labels unescaped ({{{name}}}): escape them here,
+        // branch names and the ref URL parameter are attacker controlled.
         $options = [];
         $submittedref = self::submitted_ref($this->submission);
         if (github_api::is_valid_sha($submittedref)) {
@@ -158,11 +160,11 @@ class repository_browser {
         $branches = $this->api->get_branches($this->submission->repositoryowner, $this->submission->repositoryname);
         foreach ((array)$branches as $branch) {
             if (isset($branch->name) && github_api::is_valid_branch_name((string)$branch->name)) {
-                $options[(string)$branch->name] = get_string('branchhead', 'githubsubmission', (string)$branch->name);
+                $options[(string)$branch->name] = get_string('branchhead', 'githubsubmission', s((string)$branch->name));
             }
         }
         if (!isset($options[$this->ref])) {
-            $options[$this->ref] = $this->ref;
+            $options[$this->ref] = s($this->ref);
         }
 
         $select = new \single_select(new \moodle_url($this->baseurl, ['tab' => $tab]), 'ref', $options, $this->ref, null);

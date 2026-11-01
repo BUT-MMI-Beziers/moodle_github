@@ -105,7 +105,7 @@ if ($submission) {
             ['id' => $cm->id, 'userid' => $userid]), get_string('viewsubmission', 'githubsubmission'),
             ['class' => 'btn btn-secondary']),
         html_writer::link(new moodle_url('/mod/githubsubmission/download_repo.php',
-            ['id' => $cm->id, 'userid' => $userid]), get_string('downloadrepo', 'githubsubmission'),
+            ['id' => $cm->id, 'userid' => $userid, 'sesskey' => sesskey()]), get_string('downloadrepo', 'githubsubmission'),
             ['class' => 'btn btn-secondary']),
     ];
     $codespaces = github_links::codespaces($submission->repositoryowner, $submission->repositoryname,

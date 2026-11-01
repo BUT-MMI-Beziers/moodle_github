@@ -175,6 +175,12 @@ check(github_api::get_authorization_url('abc') === 'https://github.com/login/oau
 $CONFIG['local_githubauth']['appslug'] = 'my-app';
 check(github_api::get_authorization_url('abc') === 'https://github.com/apps/my-app/installations/new?state=abc', 'install URL with slug');
 check(strpos(github_api::get_oauth_authorize_url('abc'), 'scope=') === false, 'no scope for GitHub Apps');
+curl::$queue[] = ['GET', '/user/installations?per_page=100&page=1', 200, json(['total_count' => 2, 'installations' => [['id' => 7], ['id' => 42]]])];
+check((new github_api('t'))->has_installation(42), 'installation owned by the user');
+curl::$queue[] = ['GET', '/user/installations?per_page=100&page=1', 200, json(['total_count' => 1, 'installations' => [['id' => 7]]])];
+check(!(new github_api('t'))->has_installation(999), 'forged installation id rejected');
+curl::$queue[] = ['GET', '/user/installations', 403, '{}'];
+check(!(new github_api('t'))->has_installation(7), 'installations unavailable (OAuth App): not trusted');
 $CONFIG['local_githubauth']['appslug'] = '';
 
 section('token_manager');
@@ -218,7 +224,18 @@ check(\core\lock\lock_config::$held === false, 'lock released');
 $DB->set_field('local_githubauth_tokens', 'lastvalidated', 0, ['userid' => 5]);
 curl::$queue[] = ['GET', '/user', 401, '{}'];
 curl::$queue[] = ['POST', '/login/oauth/access_token', 200, json(['error' => 'bad_refresh_token'])];
-check(token_manager::get_valid_token(5) === false && !token_manager::is_linked(5), '401 + failed refresh: deleted');
+check(token_manager::get_valid_token(5) === false && !token_manager::is_linked(5), '401 + rejected refresh token: deleted');
+
+// 401 + transient refresh failure: token kept (GitHub OAuth outage).
+token_manager::save_token(5, 'ghu_a', 'octo', 'bearer', '', null, 'ghr_a', 28800);
+$DB->set_field('local_githubauth_tokens', 'lastvalidated', 0, ['userid' => 5]);
+curl::$queue[] = ['GET', '/user', 401, '{}'];
+curl::$queue[] = ['POST', '/login/oauth/access_token', 502, '<html>Bad gateway</html>'];
+check(token_manager::get_valid_token(5) === false && token_manager::is_linked(5), '401 + transient refresh failure: kept');
+// A wrong client secret is a configuration error, not a dead token.
+curl::$queue[] = ['GET', '/user', 401, '{}'];
+curl::$queue[] = ['POST', '/login/oauth/access_token', 200, json(['error' => 'incorrect_client_credentials'])];
+check(token_manager::get_valid_token(5) === false && token_manager::is_linked(5), 'incorrect client credentials: kept');
 
 // Expired token is refreshed before use.
 reset_env();
@@ -227,19 +244,28 @@ curl::$queue[] = ['POST', '/login/oauth/access_token', 200, json(['access_token'
 $tok = token_manager::get_valid_token(7);
 check($tok && $tok->accesstoken === 'ghu_fresh' && $tok->refreshtoken === 'ghr_1', 'expired: refreshed, refresh token kept when not rotated');
 
-// Expired + refresh fails: cache ignored, GitHub asked.
+// Expiring (inside the safety margin) + transient refresh failure: still usable, kept.
 reset_env();
 token_manager::save_token(8, 'ghu_old', 'octo', 'bearer', '', null, 'ghr_1', 100);
 curl::$queue[] = ['POST', '/login/oauth/access_token', 0, '', 'timeout'];
-curl::$queue[] = ['GET', '/user', 200, '{"login":"octo"}'];
-check(token_manager::get_valid_token(8) !== false && count(curl::$log) === 2, 'expired + refresh failure: forced validation');
+$tok = token_manager::get_valid_token(8);
+check($tok && $tok->accesstoken === 'ghu_old' && count(curl::$log) === 1, 'expiring + refresh timeout: token still used');
+// Really expired + transient failure: not usable now, but never deleted (original bug: unlinked during outages).
+$DB->set_field('local_githubauth_tokens', 'expiresat', time() - 10, ['userid' => 8]);
+curl::$queue[] = ['POST', '/login/oauth/access_token', 500, 'oops'];
+check(token_manager::get_valid_token(8) === false && token_manager::is_linked(8), 'expired + refresh outage: kept for later');
+curl::$queue[] = ['POST', '/login/oauth/access_token', 200, json(['error' => 'bad_refresh_token'])];
+check(token_manager::get_valid_token(8) === false && !token_manager::is_linked(8), 'expired + rejected refresh: deleted');
 
 // Concurrent refresh: token already replaced by another request -> no second refresh.
 reset_env();
 token_manager::save_token(9, 'ghu_current', 'octo', 'bearer', '', null, 'ghr_1', 28800);
-check(token_manager::refresh_token(9, 'ghu_stale') === true && curl::$log === [], 'stale token already refreshed: skipped');
+check(token_manager::refresh_token(9, 'ghu_stale') === token_manager::REFRESH_OK && curl::$log === [], 'stale token already refreshed: skipped');
 \core\lock\lock_config::$grant = false;
-check(token_manager::refresh_token(9, 'ghu_current') === false, 'lock unavailable: refresh refused');
+check(token_manager::refresh_token(9, 'ghu_current') === token_manager::REFRESH_FAILED, 'lock unavailable: transient failure');
+\core\lock\lock_config::$grant = true;
+token_manager::save_token(12, 'ghu_norefresh', 'octo');
+check(token_manager::refresh_token(12) === token_manager::REFRESH_REJECTED, 'no refresh token: rejected');
 
 // Revoke on unlink.
 reset_env();
@@ -328,9 +354,14 @@ if (in_array('--network', $argv)) {
     $log = trim(shell_exec('git -C ' . escapeshellarg("$tmp/head") . ' rev-list --max-count=3 HEAD'));
     $shas = explode("\n", $log);
     $sub->commitsha = end($shas);
-    check($a->clone_submission($sub, 'unused', "$tmp/pinned") === true, 'clone pinned to older commit');
-    check(trim(shell_exec('git -C ' . escapeshellarg("$tmp/pinned") . ' rev-parse HEAD')) === $sub->commitsha, 'HEAD is submitted commit');
-    check(strpos(file_get_contents("$tmp/pinned/.git/config"), '@github.com') === false, '.git/config has no credentials');
+    $pinned = "$tmp/Élodie Dupré-42";  // Non-ASCII target (escapeshellarg drops these bytes under the C locale).
+    $oldlocale = setlocale(LC_CTYPE, 0);
+    setlocale(LC_CTYPE, 'C');
+    check($a->clone_submission($sub, 'unused', $pinned) === true, 'clone pinned to older commit (accented folder, C locale)');
+    setlocale(LC_CTYPE, $oldlocale);
+    check(trim(shell_exec('cd ' . escapeshellarg($pinned) . ' && git rev-parse HEAD')) === $sub->commitsha, 'HEAD is submitted commit');
+    check(strpos(file_get_contents("$pinned/.git/config"), '@github.com') === false, '.git/config has no credentials');
+    check(count(glob("$tmp/clone-*")) === 0, 'temporary clone directory renamed');
     $sub->commitsha = str_repeat('0', 40);
     check($a->clone_submission($sub, 'unused', "$tmp/missing") === false, 'unknown commit: falls back to branch head');
     $sub->branch = 'does-not-exist-xyz';

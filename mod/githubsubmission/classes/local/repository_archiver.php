@@ -37,7 +37,10 @@ defined('MOODLE_INTERNAL') || die();
  *    (which git would persist in .git/config, i.e. inside the ZIP sent to the teacher);
  *  - symlinks are checked out as plain files and skipped when zipping, so a student cannot
  *    make the server package arbitrary local files (e.g. config.php);
- *  - only the https protocol is allowed (no file://, ssh, ext:: tricks through submodules).
+ *  - only the https protocol is allowed (no file://, ssh, ext:: tricks through submodules);
+ *  - paths never go through the shell (escapeshellarg() drops non-ASCII bytes under the C
+ *    locale, which broke accented student names): git runs in the target directory and the
+ *    command is passed as an array when PHP supports it (7.4+).
  */
 class repository_archiver {
 
@@ -90,10 +93,17 @@ class repository_archiver {
             throw new \moodle_exception('error:invalidrepo', 'mod_githubsubmission');
         }
 
+        $parent = dirname($targetdir);
+        if (!is_dir($parent) || file_exists($targetdir)) {
+            throw new \moodle_exception('error:clonefailed', 'mod_githubsubmission');
+        }
+
+        // Clone under an ASCII name, then rename with PHP (the target name may contain any character).
+        $tmpname = 'clone-' . bin2hex(random_bytes(8));
         $env = $this->auth_env($token);
         list($code, $output) = $this->run(
-            ['clone', '--quiet', '--branch', $submission->branch, '--', $remote . '.git', $targetdir], $env);
-        if ($code !== 0 || !is_dir($targetdir . '/.git')) {
+            ['clone', '--quiet', '--branch', $submission->branch, '--', $remote . '.git', $tmpname], $env, $parent);
+        if ($code !== 0 || !is_dir($parent . '/' . $tmpname . '/.git') || !rename($parent . '/' . $tmpname, $targetdir)) {
             debugging('git clone failed: ' . $output, DEBUG_DEVELOPER);
             throw new \moodle_exception('error:clonefailed', 'mod_githubsubmission');
         }
@@ -106,7 +116,7 @@ class repository_archiver {
             return true;
         }
         // The commit may no longer be reachable from the branch (force push): fetch it explicitly.
-        list($code) = $this->run(['-C', $targetdir, 'fetch', '--quiet', 'origin', $sha], $env);
+        list($code) = $this->run(['fetch', '--quiet', 'origin', $sha], $env, $targetdir);
         return $code === 0 && $this->checkout($targetdir, $sha, $env);
     }
 
@@ -155,7 +165,7 @@ class repository_archiver {
      * @return bool
      */
     private function checkout(string $dir, string $sha, array $env): bool {
-        list($code) = $this->run(['-C', $dir, 'checkout', '--quiet', '--detach', $sha], $env);
+        list($code) = $this->run(['checkout', '--quiet', '--detach', $sha], $env, $dir);
         return $code === 0;
     }
 
@@ -195,17 +205,23 @@ class repository_archiver {
     /**
      * Run git.
      *
-     * @param string[] $args Arguments (escaped here)
+     * @param string[] $args Arguments
      * @param array $env Environment
+     * @param string|null $cwd Working directory (passed natively, never through the shell)
      * @return array [exit code, combined output]
      */
-    private function run(array $args, array $env): array {
-        $command = escapeshellarg($this->git);
-        foreach (array_merge(self::SAFE_OPTIONS, $args) as $arg) {
-            $command .= ' ' . escapeshellarg($arg);
+    private function run(array $args, array $env, ?string $cwd = null): array {
+        $argv = array_merge([$this->git], self::SAFE_OPTIONS, $args);
+        if (PHP_VERSION_ID >= 70400) {
+            // No shell at all: arguments are passed verbatim, whatever their encoding.
+            $command = $argv;
+            $descriptors = [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['redirect', 1]];
+        } else {
+            $command = implode(' ', array_map('escapeshellarg', $argv)) . ' 2>&1';
+            $descriptors = [0 => ['pipe', 'r'], 1 => ['pipe', 'w']];
         }
 
-        $process = proc_open($command . ' 2>&1', [0 => ['pipe', 'r'], 1 => ['pipe', 'w']], $pipes, null, $env);
+        $process = proc_open($command, $descriptors, $pipes, $cwd, $env);
         if (!is_resource($process)) {
             return [-1, 'proc_open failed'];
         }

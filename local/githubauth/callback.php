@@ -52,13 +52,18 @@ if (!github_api::is_configured()) {
     throw new \moodle_exception('error:noclientid', 'local_githubauth');
 }
 
+// Failures always land on the account page: it shows the error and never restarts the flow on
+// its own, so a persistent failure (cancelled authorisation, wrong secret...) cannot loop through
+// the activity page. The return URL is kept for the next attempt.
+$accounturl = new moodle_url('/local/githubauth/link.php');
+
 if ($error !== '') {
     oauth_session::clear();
-    redirect(oauth_session::pop_return_url(), get_string('linkerror', 'local_githubauth'), null,
-        \core\output\notification::NOTIFY_ERROR);
+    redirect($accounturl, get_string('linkerror', 'local_githubauth'), null, \core\output\notification::NOTIFY_ERROR);
 }
 
 if ($installationid > 0) {
+    // Not trusted as is (this request may be forged): checked against the user's installations below.
     oauth_session::set_installation_id($installationid);
 }
 
@@ -66,8 +71,13 @@ if ($code !== '' && oauth_session::consume_state($state)) {
     $success = false;
     $tokendata = github_api::exchange_code_for_token($code);
     if ($tokendata) {
-        $githubuser = (new github_api($tokendata['access_token']))->get_user();
+        $api = new github_api($tokendata['access_token']);
+        $githubuser = $api->get_user();
         if ($githubuser && !empty($githubuser->login)) {
+            $installationid = oauth_session::get_installation_id();
+            if ($installationid && !$api->has_installation($installationid)) {
+                $installationid = null;
+            }
             try {
                 $success = token_manager::save_token(
                     (int)$USER->id,
@@ -75,7 +85,7 @@ if ($code !== '' && oauth_session::consume_state($state)) {
                     $githubuser->login,
                     $tokendata['token_type'] ?? 'bearer',
                     $tokendata['scope'] ?? '',
-                    oauth_session::get_installation_id(),
+                    $installationid,
                     $tokendata['refresh_token'] ?? null,
                     isset($tokendata['expires_in']) ? (int)$tokendata['expires_in'] : null
                 );
@@ -86,18 +96,19 @@ if ($code !== '' && oauth_session::consume_state($state)) {
     }
 
     oauth_session::clear();
-    redirect(oauth_session::pop_return_url(),
-        get_string($success ? 'linksuccess' : 'linkerror', 'local_githubauth'), null,
-        $success ? \core\output\notification::NOTIFY_SUCCESS : \core\output\notification::NOTIFY_ERROR);
+    if ($success) {
+        redirect(oauth_session::pop_return_url(), get_string('linksuccess', 'local_githubauth'), null,
+            \core\output\notification::NOTIFY_SUCCESS);
+    }
+    redirect($accounturl, get_string('linkerror', 'local_githubauth'), null, \core\output\notification::NOTIFY_ERROR);
 }
 
 if ($code !== '' || $installationid > 0) {
     if (!oauth_session::register_restart()) {
         oauth_session::clear();
-        redirect(oauth_session::pop_return_url(), get_string('error:oauth', 'local_githubauth'), null,
-            \core\output\notification::NOTIFY_ERROR);
+        redirect($accounturl, get_string('error:oauth', 'local_githubauth'), null, \core\output\notification::NOTIFY_ERROR);
     }
     redirect(github_api::get_oauth_authorize_url(oauth_session::new_state()));
 }
 
-redirect(new moodle_url('/local/githubauth/link.php'));
+redirect($accounturl);

@@ -39,6 +39,8 @@ $instance = $DB->get_record('githubsubmission', ['id' => $cm->instance], '*', MU
 require_login($course, false, $cm);
 $context = context_module::instance($cm->id);
 require_capability('mod/githubsubmission:grade', $context);
+// Cloning is expensive: do not let a cross-site request trigger it.
+require_sesskey();
 
 $student = core_user::get_user($userid, '*', MUST_EXIST);
 $submission = submissions::get_required((int)$instance->id, $userid);

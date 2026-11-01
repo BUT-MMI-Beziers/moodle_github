@@ -155,14 +155,21 @@ class github_api {
     /**
      * Obtain a new access token from a refresh token (GitHub App expiring tokens).
      *
+     * The return value distinguishes a dead refresh token from a transient failure, so that
+     * callers never discard a token because GitHub was briefly unreachable.
+     *
      * @param string $refreshtoken The refresh token
-     * @return array|false Token data or false
+     * @return array|null|false Token data; null if GitHub rejected the refresh token; false on any other failure
      */
     public static function refresh_access_token(string $refreshtoken) {
-        return self::oauth_token_request([
+        $data = self::oauth_token_request([
             'grant_type' => 'refresh_token',
             'refresh_token' => $refreshtoken,
-        ]);
+        ], $errorcode);
+        if ($data === false && $errorcode === 'bad_refresh_token') {
+            return null;
+        }
+        return $data;
     }
 
     /**
@@ -197,9 +204,11 @@ class github_api {
      * Call the OAuth token endpoint.
      *
      * @param array $params Grant specific parameters
+     * @param string|null $errorcode Set to the OAuth error code returned by GitHub, if any
      * @return array|false
      */
-    private static function oauth_token_request(array $params) {
+    private static function oauth_token_request(array $params, ?string &$errorcode = null) {
+        $errorcode = null;
         $params['client_id'] = get_config('local_githubauth', 'clientid');
         $params['client_secret'] = get_config('local_githubauth', 'clientsecret');
 
@@ -218,7 +227,8 @@ class github_api {
         }
         if (isset($data['error'])) {
             // Error codes are safe to log, they never contain secrets.
-            debugging('GitHub OAuth error: ' . $data['error'], DEBUG_DEVELOPER);
+            $errorcode = (string)$data['error'];
+            debugging('GitHub OAuth error: ' . $errorcode, DEBUG_DEVELOPER);
             return false;
         }
         return isset($data['access_token']) ? $data : false;
@@ -298,6 +308,22 @@ class github_api {
      */
     public function get_user() {
         return $this->request('/user');
+    }
+
+    /**
+     * Whether a GitHub App installation is accessible to the authenticated user.
+     *
+     * @param int $installationid
+     * @return bool
+     */
+    public function has_installation(int $installationid): bool {
+        $installations = $this->request_paginated('/user/installations', [], 'installations');
+        foreach ((array)$installations as $installation) {
+            if (isset($installation->id) && (int)$installation->id === $installationid) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**
@@ -480,14 +506,18 @@ class github_api {
      *
      * @param string $endpoint
      * @param array $query
+     * @param string|null $property Property holding the list when the endpoint wraps it in an object
      * @return array|false
      */
-    private function request_paginated(string $endpoint, array $query = []) {
+    private function request_paginated(string $endpoint, array $query = [], ?string $property = null) {
         $items = [];
         $query['per_page'] = self::PER_PAGE;
         for ($page = 1; $page <= self::MAX_PAGES; $page++) {
             $query['page'] = $page;
             $batch = $this->request($endpoint, $query);
+            if ($property !== null) {
+                $batch = (is_object($batch) && isset($batch->$property)) ? $batch->$property : false;
+            }
             if (!is_array($batch)) {
                 // Fail if the first page failed, otherwise return what we have.
                 return $page === 1 ? false : $items;

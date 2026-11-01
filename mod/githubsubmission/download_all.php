@@ -38,6 +38,8 @@ $instance = $DB->get_record('githubsubmission', ['id' => $cm->instance], '*', MU
 require_login($course, false, $cm);
 $context = context_module::instance($cm->id);
 require_capability('mod/githubsubmission:grade', $context);
+// Cloning is expensive: do not let a cross-site request trigger it.
+require_sesskey();
 
 $returnurl = new moodle_url('/mod/githubsubmission/grading.php', ['id' => $cm->id]);
 $archiver = new repository_archiver();
