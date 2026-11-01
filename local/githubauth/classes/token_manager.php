@@ -15,7 +15,7 @@
 // along with Moodle.  If not, see <http://www.gnu.org/licenses/>.
 
 /**
- * Token manager class
+ * Token manager.
  *
  * @package    local_githubauth
  * @copyright  2025 Your Name
@@ -27,310 +27,323 @@ namespace local_githubauth;
 defined('MOODLE_INTERNAL') || die();
 
 /**
- * Token manager class
+ * Stores, refreshes and validates GitHub tokens.
+ *
+ * Access and refresh tokens are encrypted at rest with the site key (\core\encryption).
+ * Records returned by this class always contain decrypted values.
  */
 class token_manager {
 
+    /** @var string Token table */
+    const TABLE = 'local_githubauth_tokens';
+
+    /** @var int Seconds before expiry at which a token is considered expired */
+    const EXPIRY_BUFFER = 300;
+
+    /** @var int Seconds during which a successful validation is trusted */
+    const VALIDATION_CACHE = 3600;
+
+    /** @var int Seconds to wait for the per-user refresh lock */
+    const LOCK_TIMEOUT = 15;
+
     /**
-     * Save or update user token
+     * Save or update a user's token.
      *
      * @param int $userid Moodle user ID
      * @param string $accesstoken GitHub access token
-     * @param string $githubusername GitHub username
-     * @param string $tokentype Token type (default: bearer)
-     * @param string $scope Token scope
-     * @param int|null $installationid GitHub App installation ID (optional)
-     * @param string|null $refreshtoken Refresh token for token renewal (optional)
-     * @param int|null $expiresin Token expiry time in seconds (optional)
+     * @param string $githubusername GitHub login
+     * @param string $tokentype Token type
+     * @param string $scope Granted scopes
+     * @param int|null $installationid GitHub App installation ID
+     * @param string|null $refreshtoken Refresh token (expiring GitHub App tokens)
+     * @param int|null $expiresin Access token lifetime in seconds
      * @return bool Success
      */
-    public static function save_token($userid, $accesstoken, $githubusername, $tokentype = 'bearer', $scope = '',
-            $installationid = null, $refreshtoken = null, $expiresin = null) {
+    public static function save_token(int $userid, string $accesstoken, string $githubusername, string $tokentype = 'bearer',
+            string $scope = '', ?int $installationid = null, ?string $refreshtoken = null, ?int $expiresin = null): bool {
         global $DB;
 
         $now = time();
-
-        // Calculate expires_at from expires_in if provided
-        $expiresat = null;
-        if ($expiresin !== null && $expiresin > 0) {
-            $expiresat = $now + $expiresin;
-        }
-
-        $record = $DB->get_record('local_githubauth_tokens', ['userid' => $userid]);
-
-        if ($record) {
-            // Update existing token
-            $record->accesstoken = $accesstoken;
-            $record->githubusername = $githubusername;
-            $record->tokentype = $tokentype;
-            $record->scope = $scope;
-            if ($installationid !== null) {
-                $record->installationid = $installationid;
-            }
-            if ($refreshtoken !== null) {
-                $record->refreshtoken = $refreshtoken;
-            }
-            $record->expiresat = $expiresat;
-            $record->lastvalidated = $now; // Mark as validated since we just obtained it
-            $record->timemodified = $now;
-
-            return $DB->update_record('local_githubauth_tokens', $record);
-        } else {
-            // Create new token record
+        $record = $DB->get_record(self::TABLE, ['userid' => $userid]);
+        $isnew = !$record;
+        if ($isnew) {
             $record = new \stdClass();
             $record->userid = $userid;
-            $record->accesstoken = $accesstoken;
-            $record->githubusername = $githubusername;
-            $record->tokentype = $tokentype;
-            $record->scope = $scope;
-            $record->installationid = $installationid;
-            $record->refreshtoken = $refreshtoken;
-            $record->expiresat = $expiresat;
-            $record->lastvalidated = $now; // Mark as validated since we just obtained it
             $record->timecreated = $now;
-            $record->timemodified = $now;
-
-            return $DB->insert_record('local_githubauth_tokens', $record) !== false;
+            $record->installationid = null;
+            $record->refreshtoken = null;
         }
+
+        $record->accesstoken = self::encrypt($accesstoken);
+        $record->githubusername = $githubusername;
+        $record->tokentype = $tokentype !== '' ? $tokentype : 'bearer';
+        $record->scope = $scope;
+        if ($installationid) {
+            $record->installationid = $installationid;
+        }
+        if ($refreshtoken !== null && $refreshtoken !== '') {
+            $record->refreshtoken = self::encrypt($refreshtoken);
+        }
+        $record->expiresat = ($expiresin !== null && $expiresin > 0) ? $now + $expiresin : null;
+        $record->lastvalidated = $now;
+        $record->timemodified = $now;
+
+        if ($isnew) {
+            return (bool)$DB->insert_record(self::TABLE, $record);
+        }
+        return $DB->update_record(self::TABLE, $record);
     }
 
     /**
-     * Get user token
+     * Get a user's token record with decrypted secrets.
+     *
+     * A record that cannot be decrypted (e.g. the site key was lost) is deleted so that
+     * the user is simply asked to link the account again.
      *
      * @param int $userid Moodle user ID
-     * @return object|false Token record or false if not found
+     * @return \stdClass|false
      */
-    public static function get_token($userid) {
+    public static function get_token(int $userid) {
         global $DB;
 
-        return $DB->get_record('local_githubauth_tokens', ['userid' => $userid]);
-    }
-
-    /**
-     * Delete user token
-     *
-     * @param int $userid Moodle user ID
-     * @return bool Success
-     */
-    public static function delete_token($userid) {
-        global $DB;
-
-        return $DB->delete_records('local_githubauth_tokens', ['userid' => $userid]);
-    }
-
-    /**
-     * Check if user has linked GitHub account
-     *
-     * @param int $userid Moodle user ID
-     * @return bool True if linked
-     */
-    public static function is_linked($userid) {
-        global $DB;
-
-        return $DB->record_exists('local_githubauth_tokens', ['userid' => $userid]);
-    }
-
-    /**
-     * Check if a token is expired or about to expire
-     *
-     * @param object $token Token record from database
-     * @param int $buffer Buffer time in seconds to consider token as "about to expire" (default: 5 minutes)
-     * @return bool True if expired or expiring soon, false if still valid or never expires
-     */
-    public static function is_token_expired($token, $buffer = 300) {
-        // If no expiry is set, token doesn't expire (classic OAuth tokens)
-        if (empty($token->expiresat)) {
+        $record = $DB->get_record(self::TABLE, ['userid' => $userid]);
+        if (!$record) {
             return false;
         }
-
-        // Check if token is expired or will expire within buffer time
-        return (time() + $buffer) >= $token->expiresat;
-    }
-
-    /**
-     * Attempt to refresh a user's token using the refresh token
-     *
-     * @param int $userid Moodle user ID
-     * @return bool True if refresh succeeded, false otherwise
-     */
-    public static function refresh_token($userid) {
-        global $DB;
-
-        $token = self::get_token($userid);
-
-        if (!$token) {
-            return false;
-        }
-
-        // Cannot refresh without a refresh token
-        if (empty($token->refreshtoken)) {
-            debugging('Cannot refresh token for user ' . $userid . ': no refresh token available', DEBUG_DEVELOPER);
-            return false;
-        }
-
-        // Attempt to refresh the token
-        $newtoken = github_api::refresh_access_token($token->refreshtoken);
-
-        if (!$newtoken || !isset($newtoken['access_token'])) {
-            debugging('Token refresh failed for user ' . $userid, DEBUG_DEVELOPER);
-            return false;
-        }
-
-        // Update the token in database
-        $now = time();
-        $token->accesstoken = $newtoken['access_token'];
-        $token->lastvalidated = $now;
-        $token->timemodified = $now;
-
-        // Update refresh token if a new one was provided
-        if (!empty($newtoken['refresh_token'])) {
-            $token->refreshtoken = $newtoken['refresh_token'];
-        }
-
-        // Update expiry if provided
-        if (!empty($newtoken['expires_in'])) {
-            $token->expiresat = $now + (int)$newtoken['expires_in'];
-        }
-
-        // Update token type and scope if provided
-        if (!empty($newtoken['token_type'])) {
-            $token->tokentype = $newtoken['token_type'];
-        }
-        if (isset($newtoken['scope'])) {
-            $token->scope = $newtoken['scope'];
-        }
-
-        $result = $DB->update_record('local_githubauth_tokens', $token);
-
-        if ($result) {
-            debugging('Token successfully refreshed for user ' . $userid, DEBUG_DEVELOPER);
-        }
-
-        return $result;
-    }
-
-    /**
-     * Ensure a user's token is valid and not expired, refreshing if necessary
-     *
-     * This method should be called before any API request to ensure the token is valid.
-     * It handles:
-     * - Checking if token exists
-     * - Checking if token is expired (and refreshing if possible)
-     * - Validating the token with GitHub API (with caching)
-     *
-     * @param int $userid Moodle user ID
-     * @param bool $force Force validation even if recently validated
-     * @return bool True if token is valid (or was successfully refreshed), false otherwise
-     */
-    public static function ensure_valid_token($userid, $force = false) {
-        $token = self::get_token($userid);
-
-        if (!$token) {
-            return false;
-        }
-
-        // Check if token is expired or about to expire
-        if (self::is_token_expired($token)) {
-            // Try to refresh the token
-            if (!self::refresh_token($userid)) {
-                // Refresh failed - token is no longer usable
-                // Don't delete the token yet - let validate_token handle that
-                // after confirming with GitHub API
-                debugging('Token appears expired and refresh failed for user ' . $userid, DEBUG_DEVELOPER);
-            } else {
-                // Token was refreshed - it's now valid
-                return true;
-            }
-        }
-
-        // Validate token with GitHub API (with caching)
-        return self::validate_token($userid, $force);
-    }
-
-    /**
-     * Validate user's GitHub token
-     *
-     * Checks if the token is still valid by making a test request to GitHub API.
-     * Uses caching to avoid excessive API calls (validates max once per hour by default).
-     *
-     * @param int $userid Moodle user ID
-     * @param bool $force Force validation even if recently validated
-     * @param int $cachetime Cache duration in seconds (default: 3600 = 1 hour)
-     * @return bool True if valid, false if invalid or not found
-     */
-    public static function validate_token($userid, $force = false, $cachetime = 3600) {
-        global $DB;
-
-        $token = self::get_token($userid);
-
-        if (!$token) {
-            return false;
-        }
-
-        // Check if we recently validated (unless forced)
-        if (!$force && !empty($token->lastvalidated)) {
-            $timelapsed = time() - $token->lastvalidated;
-            if ($timelapsed < $cachetime) {
-                // Token was validated recently, assume still valid
-                return true;
-            }
-        }
-
-        // Perform actual validation with GitHub API
-        $api = new github_api($token->accesstoken);
-        $isvalid = $api->is_token_valid();
-
-        if ($isvalid) {
-            // Update last validated timestamp
-            $token->lastvalidated = time();
-            $token->timemodified = time();
-            $DB->update_record('local_githubauth_tokens', $token);
-            return true;
-        } else {
-            // Token validation failed - try to refresh before deleting
-            if (!empty($token->refreshtoken)) {
-                debugging('Token validation failed for user ' . $userid . ', attempting refresh', DEBUG_DEVELOPER);
-                if (self::refresh_token($userid)) {
-                    // Refresh succeeded - token is now valid
-                    return true;
-                }
-            }
-
-            // Token is invalid and couldn't be refreshed - delete it
-            debugging('Token is invalid and could not be refreshed for user ' . $userid . ', deleting token', DEBUG_DEVELOPER);
+        try {
+            $record->accesstoken = self::decrypt($record->accesstoken);
+            $record->refreshtoken = self::decrypt($record->refreshtoken);
+        } catch (\moodle_exception $e) {
+            debugging('Unable to decrypt GitHub token of user ' . $userid . ', deleting it', DEBUG_DEVELOPER);
             self::delete_token($userid);
             return false;
         }
+        return $record;
     }
 
     /**
-     * Get GitHub API instance for user
+     * Delete a user's token, optionally revoking it on GitHub first.
      *
-     * Automatically ensures the token is valid before returning the API instance.
-     * This includes checking expiry, refreshing if needed, and validating with GitHub API.
-     * If the token is invalid (e.g., app uninstalled) and cannot be refreshed, it will be deleted.
-     *
-     * Note: When a teacher views a student's submission, pass the student's userid,
-     * not the logged-in user's ID. This ensures the student's token is validated
-     * and refreshed as needed.
-     *
-     * @param int $userid Moodle user ID whose token to use
-     * @param bool $validatetoken Whether to validate token before returning (default: true)
-     * @return github_api|false API instance or false if not linked or token invalid
+     * @param int $userid Moodle user ID
+     * @param bool $revoke Revoke the token on GitHub (best effort)
+     * @return bool
      */
-    public static function get_api_for_user($userid, $validatetoken = true) {
-        // First ensure the token is valid (checks expiry and refreshes if needed)
-        if ($validatetoken && !self::ensure_valid_token($userid)) {
+    public static function delete_token(int $userid, bool $revoke = false): bool {
+        global $DB;
+
+        if ($revoke && ($token = self::get_token($userid))) {
+            github_api::revoke_token($token->accesstoken);
+        }
+        return $DB->delete_records(self::TABLE, ['userid' => $userid]);
+    }
+
+    /**
+     * Whether the user has a stored token (no remote validation).
+     *
+     * @param int $userid Moodle user ID
+     * @return bool
+     */
+    public static function is_linked(int $userid): bool {
+        global $DB;
+        return $DB->record_exists(self::TABLE, ['userid' => $userid]);
+    }
+
+    /**
+     * Subset of the given users having a stored token (one query, no remote validation).
+     *
+     * @param int[] $userids
+     * @return int[]
+     */
+    public static function filter_linked_users(array $userids): array {
+        global $DB;
+
+        if (empty($userids)) {
+            return [];
+        }
+        list($insql, $params) = $DB->get_in_or_equal($userids, SQL_PARAMS_NAMED);
+        return array_map('intval', $DB->get_fieldset_select(self::TABLE, 'userid', "userid $insql", $params));
+    }
+
+    /**
+     * Whether a token is expired or about to expire.
+     *
+     * @param \stdClass $token Token record
+     * @param int $buffer Safety margin in seconds
+     * @return bool
+     */
+    public static function is_token_expired(\stdClass $token, int $buffer = self::EXPIRY_BUFFER): bool {
+        if (empty($token->expiresat)) {
+            return false; // Non-expiring token (OAuth App or expiration disabled).
+        }
+        return (time() + $buffer) >= (int)$token->expiresat;
+    }
+
+    /**
+     * Refresh a user's access token.
+     *
+     * GitHub refresh tokens are single use, so concurrent refreshes would invalidate each
+     * other: the refresh runs under a per-user lock and is skipped if another request
+     * already replaced the stale token.
+     *
+     * @param int $userid Moodle user ID
+     * @param string|null $staletoken Access token the caller considers stale
+     * @return bool True if the user now has a fresh token
+     */
+    public static function refresh_token(int $userid, ?string $staletoken = null): bool {
+        $lockfactory = \core\lock\lock_config::get_lock_factory('local_githubauth_refresh');
+        $lock = $lockfactory->get_lock('user' . $userid, self::LOCK_TIMEOUT);
+        if (!$lock) {
+            debugging('Could not acquire the GitHub token refresh lock for user ' . $userid, DEBUG_DEVELOPER);
             return false;
         }
 
-        // Get the (possibly refreshed) token
-        $token = self::get_token($userid);
+        try {
+            $token = self::get_token($userid);
+            if (!$token) {
+                return false;
+            }
+            if ($staletoken !== null && $token->accesstoken !== $staletoken) {
+                return true; // Refreshed by a concurrent request while we were waiting.
+            }
+            if (empty($token->refreshtoken)) {
+                return false;
+            }
 
+            $newtoken = github_api::refresh_access_token($token->refreshtoken);
+            if (!$newtoken) {
+                return false;
+            }
+
+            return self::save_token(
+                $userid,
+                $newtoken['access_token'],
+                $token->githubusername,
+                $newtoken['token_type'] ?? $token->tokentype,
+                $newtoken['scope'] ?? (string)$token->scope,
+                null,
+                $newtoken['refresh_token'] ?? null,
+                isset($newtoken['expires_in']) ? (int)$newtoken['expires_in'] : null
+            );
+        } finally {
+            $lock->release();
+        }
+    }
+
+    /**
+     * Get a token record that is valid for API calls, refreshing it when needed.
+     *
+     * The token is deleted only when GitHub explicitly rejects it and it cannot be
+     * refreshed. Network errors and rate limits keep the token (the subsequent API call
+     * will fail on its own and the caller reports it).
+     *
+     * @param int $userid Moodle user ID whose token is required (the student, when a teacher views a submission)
+     * @param bool $force Ignore the validation cache
+     * @return \stdClass|false
+     */
+    public static function get_valid_token(int $userid, bool $force = false) {
+        $token = self::get_token($userid);
         if (!$token) {
             return false;
         }
 
-        return new github_api($token->accesstoken);
+        if (self::is_token_expired($token)) {
+            if (self::refresh_token($userid, $token->accesstoken)) {
+                return self::get_token($userid);
+            }
+            // The validation cache cannot be trusted for an expired token.
+            $force = true;
+        }
+
+        if (!$force && !empty($token->lastvalidated) && (time() - $token->lastvalidated) < self::VALIDATION_CACHE) {
+            return $token;
+        }
+
+        $status = (new github_api($token->accesstoken))->check_token();
+        if ($status === github_api::TOKEN_VALID) {
+            self::touch_validated($token);
+            return $token;
+        }
+        if ($status === github_api::TOKEN_UNKNOWN) {
+            return $token;
+        }
+
+        // GitHub rejected the token: last chance is a refresh.
+        if (self::refresh_token($userid, $token->accesstoken)) {
+            return self::get_token($userid);
+        }
+        debugging('GitHub token of user ' . $userid . ' was rejected and could not be refreshed, deleting it', DEBUG_DEVELOPER);
+        self::delete_token($userid);
+        return false;
+    }
+
+    /**
+     * Ensure a user's token is usable.
+     *
+     * @param int $userid Moodle user ID
+     * @param bool $force Ignore the validation cache
+     * @return bool
+     */
+    public static function ensure_valid_token(int $userid, bool $force = false): bool {
+        return self::get_valid_token($userid, $force) !== false;
+    }
+
+    /**
+     * Get an API client authenticated as the given user.
+     *
+     * @param int $userid Moodle user ID whose token is required
+     * @return github_api|false
+     */
+    public static function get_api_for_user(int $userid) {
+        $token = self::get_valid_token($userid);
+        return $token ? new github_api($token->accesstoken) : false;
+    }
+
+    /**
+     * Record a successful validation without rewriting the secrets.
+     *
+     * @param \stdClass $token Token record
+     */
+    private static function touch_validated(\stdClass $token): void {
+        global $DB;
+        $token->lastvalidated = time();
+        $DB->set_field(self::TABLE, 'lastvalidated', $token->lastvalidated, ['id' => $token->id]);
+    }
+
+    /**
+     * Whether a stored value is already encrypted with \core\encryption.
+     *
+     * @param string $value
+     * @return bool
+     */
+    public static function is_encrypted(string $value): bool {
+        return (bool)preg_match('~^(' . preg_quote(\core\encryption::METHOD_SODIUM, '~') . '|' .
+            preg_quote(\core\encryption::METHOD_OPENSSL, '~') . '):~', $value);
+    }
+
+    /**
+     * Encrypt a secret for storage.
+     *
+     * @param string|null $value
+     * @return string|null
+     */
+    public static function encrypt(?string $value): ?string {
+        if ($value === null || $value === '' || self::is_encrypted($value)) {
+            return $value;
+        }
+        return \core\encryption::encrypt($value);
+    }
+
+    /**
+     * Decrypt a stored secret (plaintext values from older versions are returned as is).
+     *
+     * @param string|null $value
+     * @return string|null
+     * @throws \moodle_exception If decryption fails
+     */
+    private static function decrypt(?string $value): ?string {
+        if ($value === null || $value === '' || !self::is_encrypted($value)) {
+            return $value;
+        }
+        return \core\encryption::decrypt($value);
     }
 }

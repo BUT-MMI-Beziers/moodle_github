@@ -42,7 +42,7 @@ After creating the app, enter the App Slug (from the app URL), Client ID, and Cl
 
 // Account linking
 $string['linkaccount'] = 'Install GitHub App';
-$string['unlinkaccount'] = 'Uninstall GitHub App';
+$string['unlinkaccount'] = 'Disconnect GitHub account';
 $string['accountlinked'] = 'GitHub App is installed and connected to your account';
 $string['accountnotlinked'] = 'GitHub App is not installed';
 $string['githubusername'] = 'GitHub Username';
@@ -50,7 +50,7 @@ $string['linkgithub'] = 'Install the GitHub App to grant access to your reposito
 $string['linkedas'] = 'Connected as: {$a}';
 $string['linksuccess'] = 'GitHub App installed and linked successfully';
 $string['linkerror'] = 'Error installing GitHub App';
-$string['unlinksuccess'] = 'GitHub App uninstalled successfully';
+$string['unlinksuccess'] = 'Your GitHub account has been disconnected from Moodle';
 
 // User preferences page
 $string['linkgithubaccount'] = 'Install GitHub App';
@@ -69,8 +69,23 @@ $string['error:oauth'] = 'OAuth authentication failed';
 $string['error:apiconnection'] = 'Could not connect to GitHub API';
 $string['error:tokeninvalid'] = 'Your GitHub token is no longer valid. Please reconnect your GitHub account.';
 $string['error:notlinked'] = 'You need to install and link the GitHub App first.';
-$string['appuninstalled'] = 'The GitHub App has been uninstalled from your account. Your account has been automatically unlinked.';
+$string['appuninstalled'] = 'Your GitHub authorisation is no longer valid (the app was uninstalled or access was revoked). Please link your account again.';
 
 // Token validation
 $string['tokenvalidated'] = 'GitHub token validated successfully';
 $string['tokenvalidation'] = 'Validating GitHub token...';
+
+$string['unlinkconfirm'] = 'Disconnect your GitHub account from Moodle? Teachers will no longer be able to browse or download the repositories you submitted until you link it again.';
+
+// Privacy.
+$string['privacy:metadata:tokens'] = 'GitHub authorisation of the user, used to access the repositories they submit.';
+$string['privacy:metadata:tokens:userid'] = 'The ID of the Moodle user.';
+$string['privacy:metadata:tokens:githubusername'] = 'The GitHub login of the user.';
+$string['privacy:metadata:tokens:accesstoken'] = 'The GitHub access token (encrypted).';
+$string['privacy:metadata:tokens:refreshtoken'] = 'The GitHub refresh token (encrypted).';
+$string['privacy:metadata:tokens:scope'] = 'The permissions granted to the application.';
+$string['privacy:metadata:tokens:installationid'] = 'The GitHub App installation ID.';
+$string['privacy:metadata:tokens:timecreated'] = 'The time the account was linked.';
+$string['privacy:metadata:tokens:timemodified'] = 'The time the authorisation was last updated.';
+$string['privacy:metadata:github'] = 'The plugin calls the GitHub API on behalf of the user to list and read their repositories.';
+$string['privacy:metadata:github:accesstoken'] = 'The access token is sent to GitHub to authenticate each request.';

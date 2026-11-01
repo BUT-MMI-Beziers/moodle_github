@@ -41,7 +41,7 @@ if ($hassiteconfig) {
         get_string('appslug', 'local_githubauth'),
         get_string('appslug_desc', 'local_githubauth'),
         '',
-        PARAM_TEXT
+        PARAM_ALPHANUMEXT
     ));
 
     // Client ID

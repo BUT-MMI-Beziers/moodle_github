@@ -15,7 +15,7 @@
 // along with Moodle.  If not, see <http://www.gnu.org/licenses/>.
 
 /**
- * GitHub API helper class
+ * GitHub REST API client.
  *
  * @package    local_githubauth
  * @copyright  2025 Your Name
@@ -26,10 +26,11 @@ namespace local_githubauth;
 
 defined('MOODLE_INTERNAL') || die();
 
-require_once($CFG->libdir . '/filelib.php');
-
 /**
- * GitHub API helper class
+ * Thin GitHub REST API client used by both plugins.
+ *
+ * All read methods return the decoded JSON payload on a 2xx response and false otherwise,
+ * so callers never mistake a GitHub error document ({"message": "Not Found"}) for data.
  */
 class github_api {
 
@@ -39,367 +40,490 @@ class github_api {
     /** @var string GitHub OAuth base URL */
     const OAUTH_BASE = 'https://github.com/login/oauth';
 
+    /** @var string GitHub web base URL */
+    const WEB_BASE = 'https://github.com';
+
+    /** @var string REST API version pinned for predictable responses */
+    const API_VERSION = '2022-11-28';
+
+    /** @var int Total request timeout in seconds */
+    const TIMEOUT = 20;
+
+    /** @var int Connection timeout in seconds */
+    const CONNECT_TIMEOUT = 5;
+
+    /** @var int Items per page for paginated endpoints (GitHub maximum) */
+    const PER_PAGE = 100;
+
+    /** @var int Hard limit on fetched pages to bound response time */
+    const MAX_PAGES = 10;
+
+    /** @var int The token is accepted by GitHub */
+    const TOKEN_VALID = 1;
+
+    /** @var int GitHub explicitly rejected the token (HTTP 401) */
+    const TOKEN_INVALID = 0;
+
+    /** @var int Validity could not be determined (network error, rate limit, outage...) */
+    const TOKEN_UNKNOWN = -1;
+
     /** @var string Access token */
     private $accesstoken;
 
+    /** @var int HTTP status of the last request (0 when the request did not complete) */
+    private $lasthttpcode = 0;
+
     /**
-     * Constructor
+     * Constructor.
      *
-     * @param string $accesstoken OAuth access token
+     * @param string $accesstoken OAuth / GitHub App user access token
      */
-    public function __construct($accesstoken = null) {
+    public function __construct(string $accesstoken) {
         $this->accesstoken = $accesstoken;
     }
 
+    // -------------------------------------------------------------------------
+    // Configuration and OAuth helpers.
+    // -------------------------------------------------------------------------
+
     /**
-     * Get authorization URL for GitHub App installation flow
+     * Whether the GitHub App credentials are configured.
+     *
+     * @return bool
+     */
+    public static function is_configured(): bool {
+        return !empty(get_config('local_githubauth', 'clientid'))
+            && !empty(get_config('local_githubauth', 'clientsecret'));
+    }
+
+    /**
+     * OAuth callback URL registered in the GitHub App.
+     *
+     * @return \moodle_url
+     */
+    public static function get_callback_url(): \moodle_url {
+        return new \moodle_url('/local/githubauth/callback.php');
+    }
+
+    /**
+     * URL of the standard OAuth web flow.
      *
      * @param string $state CSRF protection state
-     * @return string Authorization URL
+     * @return string
      */
-    public static function get_authorization_url($state) {
-        $appslug = get_config('local_githubauth', 'appslug');
-
-        // If app slug is configured, use GitHub App installation flow
-        if (!empty($appslug)) {
-            // Redirect to app installation page which allows repository selection
-            $params = [
-                'state' => $state
-            ];
-
-            return "https://github.com/apps/{$appslug}/installations/new?" . http_build_query($params);
-        }
-
-        // Fallback to OAuth App flow (legacy)
-        $clientid = get_config('local_githubauth', 'clientid');
-        $callbackurl = new \moodle_url('/local/githubauth/callback.php');
-
+    public static function get_oauth_authorize_url(string $state): string {
         $params = [
-            'client_id' => $clientid,
-            'redirect_uri' => $callbackurl->out(false),
-            'scope' => 'repo user:email',
-            'state' => $state
+            'client_id' => get_config('local_githubauth', 'clientid'),
+            'redirect_uri' => self::get_callback_url()->out(false),
+            'state' => $state,
         ];
-
-        return self::OAUTH_BASE . '/authorize?' . http_build_query($params);
+        // Scopes are ignored by GitHub Apps but required by legacy OAuth Apps.
+        if (empty(get_config('local_githubauth', 'appslug'))) {
+            $params['scope'] = 'repo';
+        }
+        return self::OAUTH_BASE . '/authorize?' . http_build_query($params, '', '&');
     }
 
     /**
-     * Exchange authorization code for access token
+     * Entry point URL: GitHub App installation page if a slug is configured, OAuth flow otherwise.
+     *
+     * @param string $state CSRF protection state
+     * @return string
+     */
+    public static function get_authorization_url(string $state): string {
+        $appslug = trim((string)get_config('local_githubauth', 'appslug'));
+        if ($appslug !== '') {
+            return self::WEB_BASE . '/apps/' . rawurlencode($appslug) . '/installations/new?' .
+                http_build_query(['state' => $state], '', '&');
+        }
+        return self::get_oauth_authorize_url($state);
+    }
+
+    /**
+     * Exchange an authorization code for an access token.
      *
      * @param string $code Authorization code
-     * @return array Token data or false on failure
+     * @return array|false Token data (access_token, refresh_token, expires_in...) or false
      */
-    public static function exchange_code_for_token($code) {
-        $clientid = get_config('local_githubauth', 'clientid');
-        $clientsecret = get_config('local_githubauth', 'clientsecret');
-        $callbackurl = new \moodle_url('/local/githubauth/callback.php');
-
-        $curl = new \curl();
-        $curl->setHeader('Accept: application/json');
-
-        $params = [
-            'client_id' => $clientid,
-            'client_secret' => $clientsecret,
+    public static function exchange_code_for_token(string $code) {
+        return self::oauth_token_request([
             'code' => $code,
-            'redirect_uri' => $callbackurl->out(false)
-        ];
-
-        $response = $curl->post(self::OAUTH_BASE . '/access_token', $params);
-
-        if ($curl->error) {
-            return false;
-        }
-
-        $data = json_decode($response, true);
-
-        if (isset($data['access_token'])) {
-            return $data;
-        }
-
-        return false;
+            'redirect_uri' => self::get_callback_url()->out(false),
+        ]);
     }
 
     /**
-     * Refresh an access token using a refresh token
+     * Obtain a new access token from a refresh token (GitHub App expiring tokens).
      *
      * @param string $refreshtoken The refresh token
-     * @return array|false Token data with new access_token, expires_in, refresh_token or false on failure
+     * @return array|false Token data or false
      */
-    public static function refresh_access_token($refreshtoken) {
-        $clientid = get_config('local_githubauth', 'clientid');
-        $clientsecret = get_config('local_githubauth', 'clientsecret');
-
-        $curl = new \curl();
-        $curl->setHeader('Accept: application/json');
-
-        $params = [
-            'client_id' => $clientid,
-            'client_secret' => $clientsecret,
+    public static function refresh_access_token(string $refreshtoken) {
+        return self::oauth_token_request([
             'grant_type' => 'refresh_token',
-            'refresh_token' => $refreshtoken
-        ];
-
-        $response = $curl->post(self::OAUTH_BASE . '/access_token', $params);
-
-        if ($curl->error) {
-            debugging('GitHub token refresh error: ' . $curl->error, DEBUG_DEVELOPER);
-            return false;
-        }
-
-        $data = json_decode($response, true);
-
-        if (isset($data['error'])) {
-            debugging('GitHub token refresh failed: ' . ($data['error_description'] ?? $data['error']), DEBUG_DEVELOPER);
-            return false;
-        }
-
-        if (isset($data['access_token'])) {
-            return $data;
-        }
-
-        return false;
-    }
-
-    /**
-     * Get authenticated user information
-     *
-     * @return object|false User data or false on failure
-     */
-    public function get_user() {
-        return $this->api_request('/user');
-    }
-
-    /**
-     * Get user repositories
-     *
-     * @param string $visibility Visibility filter (all, public, private)
-     * @param string $sort Sort by (created, updated, pushed, full_name)
-     * @param int $perpage Results per page
-     * @return array|false Repositories or false on failure
-     */
-    public function get_user_repositories($visibility = 'all', $sort = 'updated', $perpage = 100) {
-        $params = [
-            'visibility' => $visibility,
-            'sort' => $sort,
-            'per_page' => $perpage
-        ];
-
-        return $this->api_request('/user/repos?' . http_build_query($params));
-    }
-
-    /**
-     * Get repository information
-     *
-     * @param string $owner Repository owner
-     * @param string $repo Repository name
-     * @return object|false Repository data or false on failure
-     */
-    public function get_repository($owner, $repo) {
-        return $this->api_request("/repos/{$owner}/{$repo}");
-    }
-
-    /**
-     * Get repository branches
-     *
-     * @param string $owner Repository owner
-     * @param string $repo Repository name
-     * @return array|false Branches or false on failure
-     */
-    public function get_branches($owner, $repo) {
-        return $this->api_request("/repos/{$owner}/{$repo}/branches");
-    }
-
-    /**
-     * Get repository commits
-     *
-     * @param string $owner Repository owner
-     * @param string $repo Repository name
-     * @param string $sha Branch or commit SHA
-     * @param int $perpage Results per page
-     * @return array|false Commits or false on failure
-     */
-    public function get_commits($owner, $repo, $sha = null, $perpage = 30) {
-        $params = ['per_page' => $perpage];
-        if ($sha) {
-            $params['sha'] = $sha;
-        }
-
-        return $this->api_request("/repos/{$owner}/{$repo}/commits?" . http_build_query($params));
-    }
-
-    /**
-     * Get commit details
-     *
-     * @param string $owner Repository owner
-     * @param string $repo Repository name
-     * @param string $sha Commit SHA
-     * @return object|false Commit details or false on failure
-     */
-    public function get_commit($owner, $repo, $sha) {
-        return $this->api_request("/repos/{$owner}/{$repo}/commits/{$sha}");
-    }
-
-    /**
-     * Get git tree (file/directory structure)
-     *
-     * @param string $owner Repository owner
-     * @param string $repo Repository name
-     * @param string $sha Tree SHA or branch name
-     * @param bool $recursive Get tree recursively
-     * @return object|false Tree data or false on failure
-     */
-    public function get_tree($owner, $repo, $sha, $recursive = false) {
-        $endpoint = "/repos/{$owner}/{$repo}/git/trees/{$sha}";
-        if ($recursive) {
-            $endpoint .= '?recursive=1';
-        }
-        return $this->api_request($endpoint);
-    }
-
-    /**
-     * Get file content
-     *
-     * @param string $owner Repository owner
-     * @param string $repo Repository name
-     * @param string $path File path
-     * @param string $ref Branch, tag, or commit
-     * @return object|false File data or false on failure
-     */
-    public function get_file_content($owner, $repo, $path, $ref = null) {
-        $endpoint = "/repos/{$owner}/{$repo}/contents/{$path}";
-        if ($ref) {
-            $endpoint .= '?ref=' . urlencode($ref);
-        }
-        return $this->api_request($endpoint);
-    }
-
-    /**
-     * Get directory contents
-     *
-     * @param string $owner Repository owner
-     * @param string $repo Repository name
-     * @param string $path Directory path (empty for root)
-     * @param string $ref Branch, tag, or commit
-     * @return array|false Directory contents or false on failure
-     */
-    public function get_directory_contents($owner, $repo, $path = '', $ref = null) {
-        $endpoint = "/repos/{$owner}/{$repo}/contents/{$path}";
-        if ($ref) {
-            $endpoint .= '?ref=' . urlencode($ref);
-        }
-        return $this->api_request($endpoint);
-    }
-
-    /**
-     * Get all git references (branches, tags)
-     *
-     * @param string $owner Repository owner
-     * @param string $repo Repository name
-     * @return array|false References or false on failure
-     */
-    public function get_refs($owner, $repo) {
-        return $this->api_request("/repos/{$owner}/{$repo}/git/refs");
-    }
-
-    /**
-     * Get commits with graph information for visualization
-     *
-     * @param string $owner Repository owner
-     * @param string $repo Repository name
-     * @param string $branch Branch name
-     * @param int $perpage Results per page
-     * @return array|false Commits with details or false on failure
-     */
-    public function get_commits_with_graph($owner, $repo, $branch = null, $perpage = 50) {
-        $params = ['per_page' => $perpage];
-        if ($branch) {
-            $params['sha'] = $branch;
-        }
-
-        return $this->api_request("/repos/{$owner}/{$repo}/commits?" . http_build_query($params));
-    }
-
-    /**
-     * Check if the token is still valid
-     *
-     * @return bool True if valid, false otherwise
-     */
-    public function is_token_valid() {
-        if (!$this->accesstoken) {
-            return false;
-        }
-
-        $curl = new \curl();
-        $curl->setHeader([
-            'Authorization: Bearer ' . $this->accesstoken,
-            'Accept: application/vnd.github.v3+json',
-            'User-Agent: Moodle-GitHub-Integration'
+            'refresh_token' => $refreshtoken,
         ]);
+    }
 
-        $response = $curl->get(self::API_BASE . '/user');
+    /**
+     * Revoke an access token on GitHub (best effort, used when a user unlinks the account).
+     *
+     * @param string $accesstoken Token to revoke
+     * @return bool True if GitHub confirmed the revocation
+     */
+    public static function revoke_token(string $accesstoken): bool {
+        $clientid = (string)get_config('local_githubauth', 'clientid');
+        $clientsecret = (string)get_config('local_githubauth', 'clientsecret');
+        if ($clientid === '' || $clientsecret === '' || $accesstoken === '') {
+            return false;
+        }
+
+        $curl = self::new_curl([
+            'Authorization: Basic ' . base64_encode($clientid . ':' . $clientsecret),
+            'Accept: application/vnd.github+json',
+            'Content-Type: application/json',
+            'X-GitHub-Api-Version: ' . self::API_VERSION,
+        ]);
+        $options = self::curl_options();
+        $options['CURLOPT_CUSTOMREQUEST'] = 'DELETE';
+        $curl->post(self::API_BASE . '/applications/' . rawurlencode($clientid) . '/token',
+            json_encode(['access_token' => $accesstoken]), $options);
+
         $info = $curl->get_info();
+        return empty($curl->error) && isset($info['http_code']) && (int)$info['http_code'] === 204;
+    }
 
-        // Check HTTP status code
-        if (isset($info['http_code']) && ($info['http_code'] === 401 || $info['http_code'] === 403)) {
+    /**
+     * Call the OAuth token endpoint.
+     *
+     * @param array $params Grant specific parameters
+     * @return array|false
+     */
+    private static function oauth_token_request(array $params) {
+        $params['client_id'] = get_config('local_githubauth', 'clientid');
+        $params['client_secret'] = get_config('local_githubauth', 'clientsecret');
+
+        $curl = self::new_curl(['Accept: application/json']);
+        $response = $curl->post(self::OAUTH_BASE . '/access_token', $params, self::curl_options());
+
+        if (!empty($curl->error)) {
+            debugging('GitHub OAuth request failed: ' . $curl->error, DEBUG_DEVELOPER);
             return false;
         }
 
-        if ($curl->error) {
+        $data = json_decode((string)$response, true);
+        if (!is_array($data)) {
+            debugging('GitHub OAuth request returned an invalid response', DEBUG_DEVELOPER);
             return false;
         }
+        if (isset($data['error'])) {
+            // Error codes are safe to log, they never contain secrets.
+            debugging('GitHub OAuth error: ' . $data['error'], DEBUG_DEVELOPER);
+            return false;
+        }
+        return isset($data['access_token']) ? $data : false;
+    }
 
+    // -------------------------------------------------------------------------
+    // Validation helpers (GitHub naming rules).
+    // -------------------------------------------------------------------------
+
+    /**
+     * Whether a string is a valid GitHub user / organisation login.
+     *
+     * @param string $owner
+     * @return bool
+     */
+    public static function is_valid_owner(string $owner): bool {
+        return (bool)preg_match('/^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$/', $owner);
+    }
+
+    /**
+     * Whether a string is a valid GitHub repository name.
+     *
+     * @param string $name
+     * @return bool
+     */
+    public static function is_valid_repo_name(string $name): bool {
+        return $name !== '.' && $name !== '..' && (bool)preg_match('/^[A-Za-z0-9._-]{1,100}$/', $name);
+    }
+
+    /**
+     * Whether a string is a valid git branch name (subset of git check-ref-format rules).
+     *
+     * Note that git allows characters such as < > " in branch names: always escape on output.
+     *
+     * @param string $name
+     * @return bool
+     */
+    public static function is_valid_branch_name(string $name): bool {
+        if ($name === '' || $name === '@' || strlen($name) > 255) {
+            return false;
+        }
+        if (preg_match('/[\x00-\x20\x7f~^:?*\[\\\\]/', $name)) {
+            return false;
+        }
+        if (strpos($name, '..') !== false || strpos($name, '@{') !== false || strpos($name, '//') !== false) {
+            return false;
+        }
+        if ($name[0] === '-' || $name[0] === '/' || substr($name, -1) === '/' || substr($name, -1) === '.') {
+            return false;
+        }
+        foreach (explode('/', $name) as $component) {
+            if ($component === '' || $component[0] === '.' || substr($component, -5) === '.lock') {
+                return false;
+            }
+        }
         return true;
     }
 
     /**
-     * Make API request
+     * Whether a string looks like a full commit SHA.
      *
-     * @param string $endpoint API endpoint
-     * @param string $method HTTP method
-     * @param array $data POST data
-     * @return mixed Response data or false on failure
+     * @param string $sha
+     * @return bool
      */
-    private function api_request($endpoint, $method = 'GET', $data = null) {
-        if (!$this->accesstoken) {
+    public static function is_valid_sha(string $sha): bool {
+        return (bool)preg_match('/^[0-9a-f]{40}$/', $sha);
+    }
+
+    // -------------------------------------------------------------------------
+    // REST endpoints.
+    // -------------------------------------------------------------------------
+
+    /**
+     * Authenticated user.
+     *
+     * @return \stdClass|false
+     */
+    public function get_user() {
+        return $this->request('/user');
+    }
+
+    /**
+     * Repositories accessible with this token, most recently updated first.
+     *
+     * @return array|false
+     */
+    public function get_user_repositories() {
+        return $this->request_paginated('/user/repos', ['sort' => 'updated']);
+    }
+
+    /**
+     * Repository details.
+     *
+     * @param string $owner
+     * @param string $repo
+     * @return \stdClass|false
+     */
+    public function get_repository(string $owner, string $repo) {
+        return $this->request(self::repo_endpoint($owner, $repo));
+    }
+
+    /**
+     * All branches of a repository.
+     *
+     * @param string $owner
+     * @param string $repo
+     * @return array|false
+     */
+    public function get_branches(string $owner, string $repo) {
+        return $this->request_paginated(self::repo_endpoint($owner, $repo) . '/branches');
+    }
+
+    /**
+     * A single branch (includes the head commit).
+     *
+     * @param string $owner
+     * @param string $repo
+     * @param string $branch
+     * @return \stdClass|false
+     */
+    public function get_branch(string $owner, string $repo, string $branch) {
+        return $this->request(self::repo_endpoint($owner, $repo) . '/branches/' . self::encode_path($branch));
+    }
+
+    /**
+     * Commits reachable from a branch or SHA.
+     *
+     * @param string $owner
+     * @param string $repo
+     * @param string|null $sha Branch name or commit SHA (default branch when null)
+     * @param int $perpage Number of commits (max 100)
+     * @return array|false
+     */
+    public function get_commits(string $owner, string $repo, ?string $sha = null, int $perpage = 30) {
+        $query = ['per_page' => max(1, min(self::PER_PAGE, $perpage))];
+        if ($sha !== null && $sha !== '') {
+            $query['sha'] = $sha;
+        }
+        return $this->request(self::repo_endpoint($owner, $repo) . '/commits', $query);
+    }
+
+    /**
+     * Contents of a path: an array for a directory, an object for a file.
+     *
+     * @param string $owner
+     * @param string $repo
+     * @param string $path Path inside the repository ('' for the root)
+     * @param string|null $ref Branch, tag or commit SHA
+     * @return array|\stdClass|false
+     */
+    public function get_contents(string $owner, string $repo, string $path = '', ?string $ref = null) {
+        $endpoint = self::repo_endpoint($owner, $repo) . '/contents';
+        $path = trim($path, '/');
+        if ($path !== '') {
+            $endpoint .= '/' . self::encode_path($path);
+        }
+        $query = [];
+        if ($ref !== null && $ref !== '') {
+            $query['ref'] = $ref;
+        }
+        return $this->request($endpoint, $query);
+    }
+
+    /**
+     * Ask GitHub whether the token is still accepted.
+     *
+     * Only an HTTP 401 means "invalid": rate limiting (403/429), outages and network
+     * errors must never be mistaken for a revoked token.
+     *
+     * @return int One of the TOKEN_* constants
+     */
+    public function check_token(): int {
+        if ($this->request('/user') !== false) {
+            return self::TOKEN_VALID;
+        }
+        return $this->lasthttpcode === 401 ? self::TOKEN_INVALID : self::TOKEN_UNKNOWN;
+    }
+
+    /**
+     * HTTP status code of the last request.
+     *
+     * @return int
+     */
+    public function get_last_http_code(): int {
+        return $this->lasthttpcode;
+    }
+
+    // -------------------------------------------------------------------------
+    // Internals.
+    // -------------------------------------------------------------------------
+
+    /**
+     * Build the /repos/{owner}/{repo} endpoint with safely encoded segments.
+     *
+     * @param string $owner
+     * @param string $repo
+     * @return string
+     */
+    public static function repo_endpoint(string $owner, string $repo): string {
+        return '/repos/' . rawurlencode($owner) . '/' . rawurlencode($repo);
+    }
+
+    /**
+     * Encode a slash separated path segment by segment.
+     *
+     * @param string $path
+     * @return string
+     */
+    public static function encode_path(string $path): string {
+        return implode('/', array_map('rawurlencode', explode('/', $path)));
+    }
+
+    /**
+     * Perform an authenticated GET request.
+     *
+     * @param string $endpoint Path starting with /
+     * @param array $query Query string parameters
+     * @return mixed Decoded JSON or false on any failure
+     */
+    private function request(string $endpoint, array $query = []) {
+        $this->lasthttpcode = 0;
+        if ($this->accesstoken === '') {
             return false;
         }
-
-        $curl = new \curl();
-        $curl->setHeader([
-            'Authorization: Bearer ' . $this->accesstoken,
-            'Accept: application/vnd.github.v3+json',
-            'User-Agent: Moodle-GitHub-Integration'
-        ]);
 
         $url = self::API_BASE . $endpoint;
-
-        if ($method === 'GET') {
-            $response = $curl->get($url);
-        } else if ($method === 'POST') {
-            $response = $curl->post($url, json_encode($data));
+        if (!empty($query)) {
+            $url .= '?' . http_build_query($query, '', '&');
         }
 
+        $curl = self::new_curl([
+            'Authorization: Bearer ' . $this->accesstoken,
+            'Accept: application/vnd.github+json',
+            'X-GitHub-Api-Version: ' . self::API_VERSION,
+        ]);
+        $response = $curl->get($url, [], self::curl_options());
         $info = $curl->get_info();
+        $this->lasthttpcode = isset($info['http_code']) ? (int)$info['http_code'] : 0;
 
-        // Check for authentication errors
-        if (isset($info['http_code']) && ($info['http_code'] === 401 || $info['http_code'] === 403)) {
-            debugging('GitHub API authentication error: HTTP ' . $info['http_code'], DEBUG_DEVELOPER);
+        if (!empty($curl->error)) {
+            debugging('GitHub API request failed (' . $endpoint . '): ' . $curl->error, DEBUG_DEVELOPER);
+            return false;
+        }
+        if ($this->lasthttpcode < 200 || $this->lasthttpcode >= 300) {
+            debugging('GitHub API returned HTTP ' . $this->lasthttpcode . ' for ' . $endpoint, DEBUG_DEVELOPER);
             return false;
         }
 
-        if ($curl->error) {
-            debugging('GitHub API error: ' . $curl->error, DEBUG_DEVELOPER);
-            return false;
-        }
-
-        $result = json_decode($response);
-
+        $result = json_decode((string)$response);
         if (json_last_error() !== JSON_ERROR_NONE) {
             debugging('GitHub API JSON decode error: ' . json_last_error_msg(), DEBUG_DEVELOPER);
             return false;
         }
-
         return $result;
+    }
+
+    /**
+     * Fetch every page of a list endpoint (bounded by MAX_PAGES).
+     *
+     * @param string $endpoint
+     * @param array $query
+     * @return array|false
+     */
+    private function request_paginated(string $endpoint, array $query = []) {
+        $items = [];
+        $query['per_page'] = self::PER_PAGE;
+        for ($page = 1; $page <= self::MAX_PAGES; $page++) {
+            $query['page'] = $page;
+            $batch = $this->request($endpoint, $query);
+            if (!is_array($batch)) {
+                // Fail if the first page failed, otherwise return what we have.
+                return $page === 1 ? false : $items;
+            }
+            $items = array_merge($items, $batch);
+            if (count($batch) < self::PER_PAGE) {
+                break;
+            }
+        }
+        return $items;
+    }
+
+    /**
+     * Create a configured Moodle curl client.
+     *
+     * @param array $headers Extra headers
+     * @return \curl
+     */
+    private static function new_curl(array $headers): \curl {
+        global $CFG;
+        require_once($CFG->libdir . '/filelib.php');
+
+        $curl = new \curl();
+        $curl->setHeader(array_merge(['User-Agent: Moodle-GitHub-Integration'], $headers));
+        return $curl;
+    }
+
+    /**
+     * Common curl options (timeouts).
+     *
+     * @return array
+     */
+    private static function curl_options(): array {
+        return [
+            'CURLOPT_TIMEOUT' => self::TIMEOUT,
+            'CURLOPT_CONNECTTIMEOUT' => self::CONNECT_TIMEOUT,
+        ];
     }
 }

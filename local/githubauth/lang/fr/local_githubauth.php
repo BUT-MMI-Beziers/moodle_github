@@ -42,7 +42,7 @@ Après avoir créé l\'application, saisissez le Slug de l\'application (depuis 
 
 // Account linking
 $string['linkaccount'] = 'Installer l\'application GitHub';
-$string['unlinkaccount'] = 'Désinstaller l\'application GitHub';
+$string['unlinkaccount'] = 'Déconnecter le compte GitHub';
 $string['accountlinked'] = 'L\'application GitHub est installée et connectée à votre compte';
 $string['accountnotlinked'] = 'L\'application GitHub n\'est pas installée';
 $string['githubusername'] = 'Nom d\'utilisateur GitHub';
@@ -50,7 +50,7 @@ $string['linkgithub'] = 'Installez l\'application GitHub pour accorder l\'accès
 $string['linkedas'] = 'Connecté en tant que : {$a}';
 $string['linksuccess'] = 'Application GitHub installée et liée avec succès';
 $string['linkerror'] = 'Erreur lors de l\'installation de l\'application GitHub';
-$string['unlinksuccess'] = 'Application GitHub désinstallée avec succès';
+$string['unlinksuccess'] = 'Votre compte GitHub a été déconnecté de Moodle';
 
 // User preferences page
 $string['linkgithubaccount'] = 'Installer l\'application GitHub';
@@ -69,8 +69,23 @@ $string['error:oauth'] = 'Échec de l\'authentification OAuth';
 $string['error:apiconnection'] = 'Impossible de se connecter à l\'API GitHub';
 $string['error:tokeninvalid'] = 'Votre jeton GitHub n\'est plus valide. Veuillez reconnecter votre compte GitHub.';
 $string['error:notlinked'] = 'Vous devez d\'abord installer et lier l\'application GitHub.';
-$string['appuninstalled'] = 'L\'application GitHub a été désinstallée de votre compte. Votre compte a été automatiquement dissocié.';
+$string['appuninstalled'] = 'Votre autorisation GitHub n\'est plus valide (application désinstallée ou accès révoqué). Veuillez lier à nouveau votre compte.';
 
 // Token validation
 $string['tokenvalidated'] = 'Jeton GitHub validé avec succès';
 $string['tokenvalidation'] = 'Validation du jeton GitHub...';
+
+$string['unlinkconfirm'] = 'Déconnecter votre compte GitHub de Moodle ? Les enseignants ne pourront plus consulter ni télécharger les dépôts que vous avez rendus tant que vous ne l\'aurez pas lié à nouveau.';
+
+// Confidentialité.
+$string['privacy:metadata:tokens'] = 'Autorisation GitHub de l\'utilisateur, utilisée pour accéder aux dépôts qu\'il rend.';
+$string['privacy:metadata:tokens:userid'] = 'L\'identifiant de l\'utilisateur Moodle.';
+$string['privacy:metadata:tokens:githubusername'] = 'L\'identifiant GitHub de l\'utilisateur.';
+$string['privacy:metadata:tokens:accesstoken'] = 'Le jeton d\'accès GitHub (chiffré).';
+$string['privacy:metadata:tokens:refreshtoken'] = 'Le jeton de rafraîchissement GitHub (chiffré).';
+$string['privacy:metadata:tokens:scope'] = 'Les permissions accordées à l\'application.';
+$string['privacy:metadata:tokens:installationid'] = 'L\'identifiant d\'installation de l\'application GitHub.';
+$string['privacy:metadata:tokens:timecreated'] = 'La date à laquelle le compte a été lié.';
+$string['privacy:metadata:tokens:timemodified'] = 'La date de dernière mise à jour de l\'autorisation.';
+$string['privacy:metadata:github'] = 'Le plugin appelle l\'API GitHub pour le compte de l\'utilisateur afin de lister et lire ses dépôts.';
+$string['privacy:metadata:github:accesstoken'] = 'Le jeton d\'accès est envoyé à GitHub pour authentifier chaque requête.';

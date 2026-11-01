@@ -84,5 +84,27 @@ function xmldb_local_githubauth_upgrade($oldversion) {
         upgrade_plugin_savepoint(true, 2025111907, 'local', 'githubauth');
     }
 
+    if ($oldversion < 2026110100) {
+        // Encrypt existing access and refresh tokens at rest with the site key.
+        $prefix = '~^(' . preg_quote(\core\encryption::METHOD_SODIUM, '~') . '|' .
+            preg_quote(\core\encryption::METHOD_OPENSSL, '~') . '):~';
+        $rs = $DB->get_recordset('local_githubauth_tokens', null, '', 'id, accesstoken, refreshtoken');
+        foreach ($rs as $record) {
+            $update = new stdClass();
+            foreach (['accesstoken', 'refreshtoken'] as $field) {
+                if ($record->$field !== null && $record->$field !== '' && !preg_match($prefix, $record->$field)) {
+                    $update->$field = \core\encryption::encrypt($record->$field);
+                }
+            }
+            if ((array)$update) {
+                $update->id = $record->id;
+                $DB->update_record('local_githubauth_tokens', $update);
+            }
+        }
+        $rs->close();
+
+        upgrade_plugin_savepoint(true, 2026110100, 'local', 'githubauth');
+    }
+
     return true;
 }
