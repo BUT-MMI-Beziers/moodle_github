@@ -15,7 +15,7 @@
 // along with Moodle.  If not, see <http://www.gnu.org/licenses/>.
 
 /**
- * Repository viewer - browse files and git history using student's token
+ * Repository viewer (files and history of a submission).
  *
  * @package    mod_githubsubmission
  * @copyright  2025 Your Name
@@ -26,125 +26,62 @@ require_once(__DIR__ . '/../../config.php');
 require_once(__DIR__ . '/lib.php');
 
 use local_githubauth\token_manager;
-use local_githubauth\github_api;
+use mod_githubsubmission\local\repository_browser;
+use mod_githubsubmission\local\submissions;
+use mod_githubsubmission\local\ui;
 
-$id = required_param('id', PARAM_INT); // Course module ID
-$userid = required_param('userid', PARAM_INT); // Student user ID
-$tab = optional_param('tab', 'files', PARAM_ALPHA); // Current tab (files or git)
-$path = optional_param('path', '', PARAM_PATH); // File path for explorer
-$ref = optional_param('ref', '', PARAM_TEXT); // Branch/commit ref
+$id = required_param('id', PARAM_INT);
+$userid = required_param('userid', PARAM_INT);
+$tab = optional_param('tab', 'files', PARAM_ALPHA);
+$path = repository_browser::normalise_path(optional_param('path', '', PARAM_RAW_TRIMMED));
+$ref = optional_param('ref', '', PARAM_RAW_TRIMMED);
 
-$cm = get_coursemodule_from_id('githubsubmission', $id, 0, false, MUST_EXIST);
-$course = $DB->get_record('course', array('id' => $cm->course), '*', MUST_EXIST);
-$githubsubmission = $DB->get_record('githubsubmission', array('id' => $cm->instance), '*', MUST_EXIST);
-$student = $DB->get_record('user', array('id' => $userid), '*', MUST_EXIST);
+list($course, $cm) = get_course_and_cm_from_cmid($id, 'githubsubmission');
+$instance = $DB->get_record('githubsubmission', ['id' => $cm->instance], '*', MUST_EXIST);
 
-require_login($course, true, $cm);
-
+require_login($course, false, $cm);
 $context = context_module::instance($cm->id);
 require_capability('mod/githubsubmission:grade', $context);
 
-// Get submission
-$submission = $DB->get_record('githubsubmission_subs', array(
-    'githubsubmission' => $githubsubmission->id,
-    'userid' => $userid
-));
+$student = core_user::get_user($userid, '*', MUST_EXIST);
+$submission = submissions::get_required((int)$instance->id, $userid);
+$tab = in_array($tab, ['files', 'history'], true) ? $tab : ($tab === 'git' ? 'history' : 'files');
 
-if (!$submission) {
-    print_error('No submission found for this user');
-}
+$baseurl = new moodle_url('/mod/githubsubmission/repository_viewer.php', ['id' => $cm->id, 'userid' => $userid]);
+$gradingurl = new moodle_url('/mod/githubsubmission/grading.php', ['id' => $cm->id]);
 
-// Get student's API instance (this will refresh the token if needed)
+$PAGE->set_url(new moodle_url($baseurl, ['tab' => $tab, 'path' => $path, 'ref' => $ref]));
+$PAGE->set_title(format_string($instance->name));
+$PAGE->set_heading(format_string($course->fullname));
+$PAGE->set_context($context);
+$PAGE->navbar->add(get_string('submissions', 'githubsubmission'), $gradingurl);
+$PAGE->navbar->add(fullname($student));
+
 $api = token_manager::get_api_for_user($userid);
+
+echo $OUTPUT->header();
+echo $OUTPUT->heading(get_string('repositoryviewer', 'githubsubmission') . ': ' . s(fullname($student)));
+
 if (!$api) {
-    // Token is invalid or missing - show helpful error page
-    $PAGE->set_url('/mod/githubsubmission/repository_viewer.php', array('id' => $cm->id, 'userid' => $userid));
-    $PAGE->set_title(format_string($githubsubmission->name));
-    $PAGE->set_heading(format_string($course->fullname));
-    $PAGE->set_context($context);
-
-    echo $OUTPUT->header();
-    echo $OUTPUT->notification(get_string('error:studenttokennotfound', 'githubsubmission'), 'error');
-
-    // Show message explaining the student needs to re-link their GitHub account
-    echo html_writer::tag('p', get_string('error:studentneedsrelink', 'githubsubmission', fullname($student)));
-
-    // Back button
-    $gradingurl = new moodle_url('/mod/githubsubmission/grading.php', array('id' => $cm->id));
+    echo $OUTPUT->notification(get_string('error:studentneedsrelink', 'githubsubmission', s(fullname($student))), 'error');
     echo $OUTPUT->single_button($gradingurl, get_string('back'), 'get');
-
     echo $OUTPUT->footer();
     exit;
 }
 
-// Use submission branch if ref not specified
-if (empty($ref)) {
-    $ref = $submission->branch;
-}
+$browser = new repository_browser($api, $submission, $baseurl, $ref);
 
-// Page setup
-$PAGE->set_url('/mod/githubsubmission/repository_viewer.php', array(
-    'id' => $cm->id,
-    'userid' => $userid,
-    'tab' => $tab,
-    'path' => $path,
-    'ref' => $ref
-));
-$PAGE->set_title(format_string($githubsubmission->name));
-$PAGE->set_heading(format_string($course->fullname));
-$PAGE->set_context($context);
-$PAGE->requires->css('/mod/githubsubmission/styles/repository_viewer.css');
+echo html_writer::div(ui::submission_details($instance, $submission), 'githubsubmission-viewer-header');
+echo $browser->render_ref_selector($tab);
 
-echo $OUTPUT->header();
+echo $OUTPUT->tabtree([
+    new tabobject('files', $browser->url(['tab' => 'files']), get_string('files')),
+    new tabobject('history', $browser->url(['tab' => 'history']), get_string('githistory', 'githubsubmission')),
+], $tab);
 
-// Header with student info and repository
-echo html_writer::start_div('repository-viewer-header');
-echo html_writer::tag('h3', get_string('repositoryviewer', 'githubsubmission'));
-echo html_writer::tag('p', get_string('student') . ': ' . fullname($student));
-echo html_writer::tag('p', get_string('repository', 'githubsubmission') . ': ' .
-    html_writer::link($submission->repositoryurl, $submission->repositoryowner . '/' . $submission->repositoryname,
-        array('target' => '_blank')));
-echo html_writer::end_div();
+echo html_writer::div($tab === 'history' ? $browser->render_history() : $browser->render_files($path),
+    'githubsubmission-viewer-content');
 
-// Tabs
-$tabsarray = array();
-$fileurl = new moodle_url('/mod/githubsubmission/repository_viewer.php', array(
-    'id' => $cm->id,
-    'userid' => $userid,
-    'tab' => 'files',
-    'ref' => $ref
-));
-$giturl = new moodle_url('/mod/githubsubmission/repository_viewer.php', array(
-    'id' => $cm->id,
-    'userid' => $userid,
-    'tab' => 'git',
-    'ref' => $ref
-));
-
-$tabsarray[] = new tabobject('files', $fileurl, get_string('files'));
-$tabsarray[] = new tabobject('git', $giturl, get_string('githistory', 'githubsubmission'));
-
-echo $OUTPUT->tabtree($tabsarray, $tab);
-
-// Tab content
-echo html_writer::start_div('repository-viewer-content');
-
-if ($tab === 'files') {
-    // File explorer tab
-    require(__DIR__ . '/repository_viewer_files.php');
-} else if ($tab === 'git') {
-    // Git history tab
-    require(__DIR__ . '/repository_viewer_git.php');
-}
-
-echo html_writer::end_div();
-
-// Back button
-$gradingurl = new moodle_url('/mod/githubsubmission/grading.php', array('id' => $cm->id));
-echo html_writer::div(
-    html_writer::link($gradingurl, get_string('back'), array('class' => 'btn btn-secondary')),
-    'repository-viewer-footer',
-    array('style' => 'margin-top: 20px;')
-);
+echo html_writer::div($OUTPUT->single_button($gradingurl, get_string('back'), 'get'), 'mt-3');
 
 echo $OUTPUT->footer();

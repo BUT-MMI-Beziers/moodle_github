@@ -25,47 +25,42 @@
 require_once(__DIR__ . '/../../config.php');
 require_once(__DIR__ . '/lib.php');
 
-$id = required_param('id', PARAM_INT); // Course ID
+$id = required_param('id', PARAM_INT); // Course id.
 
-$course = $DB->get_record('course', array('id' => $id), '*', MUST_EXIST);
+$course = $DB->get_record('course', ['id' => $id], '*', MUST_EXIST);
+require_course_login($course, true);
+$coursecontext = context_course::instance($course->id);
 
-require_login($course);
+$event = \mod_githubsubmission\event\course_module_instance_list_viewed::create(['context' => $coursecontext]);
+$event->add_record_snapshot('course', $course);
+$event->trigger();
 
-$PAGE->set_url('/mod/githubsubmission/index.php', array('id' => $course->id));
+$PAGE->set_url('/mod/githubsubmission/index.php', ['id' => $course->id]);
 $PAGE->set_title(format_string($course->fullname));
 $PAGE->set_heading(format_string($course->fullname));
-$PAGE->set_context(context_course::instance($course->id));
+$PAGE->set_context($coursecontext);
+$PAGE->set_pagelayout('incourse');
 
 echo $OUTPUT->header();
 echo $OUTPUT->heading(get_string('modulenameplural', 'githubsubmission'));
 
 $instances = get_all_instances_in_course('githubsubmission', $course);
-
 if (empty($instances)) {
-    notice(get_string('noinstances', 'githubsubmission'), new moodle_url('/course/view.php', array('id' => $course->id)));
-    die();
+    notice(get_string('noinstances', 'githubsubmission'), new moodle_url('/course/view.php', ['id' => $course->id]));
 }
 
 $table = new html_table();
 $table->attributes['class'] = 'generaltable mod_index';
-
-$table->head = array(
-    get_string('name'),
-    get_string('description')
-);
+$table->head = [get_string('name'), get_string('duedate', 'githubsubmission'), get_string('description')];
 
 foreach ($instances as $instance) {
-    $cm = get_coursemodule_from_instance('githubsubmission', $instance->id);
-    $context = context_module::instance($cm->id);
-
-    if (!$instance->visible && !has_capability('moodle/course:viewhiddenactivities', $context)) {
-        continue;
-    }
-
-    $url = new moodle_url('/mod/githubsubmission/view.php', array('id' => $cm->id));
-    $name = html_writer::link($url, format_string($instance->name));
-
-    $table->data[] = array($name, format_text($instance->intro, $instance->introformat));
+    $url = new moodle_url('/mod/githubsubmission/view.php', ['id' => $instance->coursemodule]);
+    $attributes = $instance->visible ? [] : ['class' => 'dimmed'];
+    $table->data[] = [
+        html_writer::link($url, format_string($instance->name), $attributes),
+        !empty($instance->duedate) ? userdate($instance->duedate) : '-',
+        format_module_intro('githubsubmission', $instance, $instance->coursemodule),
+    ];
 }
 
 echo html_writer::table($table);

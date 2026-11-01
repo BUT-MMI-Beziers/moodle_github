@@ -15,7 +15,7 @@
 // along with Moodle.  If not, see <http://www.gnu.org/licenses/>.
 
 /**
- * Module instance settings form
+ * Module instance settings form.
  *
  * @package    mod_githubsubmission
  * @copyright  2025 Your Name
@@ -27,84 +27,121 @@ defined('MOODLE_INTERNAL') || die();
 require_once($CFG->dirroot . '/course/moodleform_mod.php');
 
 /**
- * Module instance settings form
+ * Module instance settings form.
  */
 class mod_githubsubmission_mod_form extends moodleform_mod {
 
     /**
-     * Define the form
+     * Form definition.
      */
     public function definition() {
         global $CFG;
 
         $mform = $this->_form;
 
-        // General section
         $mform->addElement('header', 'general', get_string('general', 'form'));
 
-        // Activity name
-        $mform->addElement('text', 'name', get_string('githubsubmissionname', 'githubsubmission'), array('size' => '64'));
-        if (!empty($CFG->formatstringstriptags)) {
-            $mform->setType('name', PARAM_TEXT);
-        } else {
-            $mform->setType('name', PARAM_CLEANHTML);
-        }
+        $mform->addElement('text', 'name', get_string('githubsubmissionname', 'githubsubmission'), ['size' => '64']);
+        $mform->setType('name', empty($CFG->formatstringstriptags) ? PARAM_CLEANHTML : PARAM_TEXT);
         $mform->addRule('name', null, 'required', null, 'client');
         $mform->addRule('name', get_string('maximumchars', '', 255), 'maxlength', 255, 'client');
         $mform->addHelpButton('name', 'githubsubmissionname', 'githubsubmission');
 
-        // Description
         $this->standard_intro_elements();
 
-        // Availability section
-        $mform->addElement('header', 'availability', get_string('availability', 'assign'));
+        $mform->addElement('header', 'availability', get_string('availability', 'githubsubmission'));
+        $mform->setExpanded('availability', true);
 
-        // Allow submissions from date
-        $mform->addElement('date_time_selector', 'allowsubmissionsfromdate', get_string('allowsubmissionsfromdate', 'githubsubmission'), array('optional' => true));
+        $mform->addElement('date_time_selector', 'allowsubmissionsfromdate',
+            get_string('allowsubmissionsfromdate', 'githubsubmission'), ['optional' => true]);
         $mform->addHelpButton('allowsubmissionsfromdate', 'allowsubmissionsfromdate', 'githubsubmission');
 
-        // Due date
-        $mform->addElement('date_time_selector', 'duedate', get_string('duedate', 'githubsubmission'), array('optional' => true));
+        $mform->addElement('date_time_selector', 'duedate', get_string('duedate', 'githubsubmission'), ['optional' => true]);
         $mform->addHelpButton('duedate', 'duedate', 'githubsubmission');
 
-        // Cut-off date
-        $mform->addElement('date_time_selector', 'cutoffdate', get_string('cutoffdate', 'githubsubmission'), array('optional' => true));
+        $mform->addElement('date_time_selector', 'cutoffdate', get_string('cutoffdate', 'githubsubmission'),
+            ['optional' => true]);
         $mform->addHelpButton('cutoffdate', 'cutoffdate', 'githubsubmission');
 
-        // Allow late submissions
         $mform->addElement('selectyesno', 'allowlatesubmissions', get_string('allowlatesubmissions', 'githubsubmission'));
         $mform->addHelpButton('allowlatesubmissions', 'allowlatesubmissions', 'githubsubmission');
         $mform->setDefault('allowlatesubmissions', 0);
 
-        // Grade section
         $this->standard_grading_coursemodule_elements();
-
-        // Standard course module elements
         $this->standard_coursemodule_elements();
-
-        // Action buttons
         $this->add_action_buttons();
     }
 
     /**
-     * Add elements for setting the custom completion rules.
+     * Validate the dates.
      *
-     * @return array List of added element names, or names of wrapping group elements.
+     * @param array $data
+     * @param array $files
+     * @return array
      */
-    public function add_completion_rules() {
-        $mform = $this->_form;
+    public function validation($data, $files) {
+        $errors = parent::validation($data, $files);
 
-        $mform->addElement('checkbox', 'completionsubmit', '', get_string('completionsubmit', 'githubsubmission'));
-        return array('completionsubmit');
+        $opens = (int)($data['allowsubmissionsfromdate'] ?? 0);
+        $due = (int)($data['duedate'] ?? 0);
+        $cutoff = (int)($data['cutoffdate'] ?? 0);
+
+        if ($opens && $due && $due < $opens) {
+            $errors['duedate'] = get_string('error:duebeforeopen', 'githubsubmission');
+        }
+        if ($due && $cutoff && $cutoff < $due) {
+            $errors['cutoffdate'] = get_string('error:cutoffbeforedue', 'githubsubmission');
+        } else if ($opens && $cutoff && $cutoff < $opens) {
+            $errors['cutoffdate'] = get_string('error:cutoffbeforeopen', 'githubsubmission');
+        }
+
+        return $errors;
     }
 
     /**
-     * Determines if completion is enabled for this module.
+     * Suffix of the completion elements (Moodle 4.3+ default completion form), empty before.
+     *
+     * @return string
+     */
+    protected function completion_suffix(): string {
+        return method_exists($this, 'get_suffix') ? $this->get_suffix() : '';
+    }
+
+    /**
+     * Custom completion rule elements.
+     *
+     * @return array Element names
+     */
+    public function add_completion_rules() {
+        $element = 'completionsubmit' . $this->completion_suffix();
+        $this->_form->addElement('checkbox', $element, '', get_string('completionsubmit', 'githubsubmission'));
+        return [$element];
+    }
+
+    /**
+     * Whether a custom completion rule is enabled.
      *
      * @param array $data
      * @return bool
      */
     public function completion_rule_enabled($data) {
-        return !empty($data['completionsubmit']);
+        return !empty($data['completionsubmit' . $this->completion_suffix()]);
+    }
+
+    /**
+     * Unchecked checkboxes are not submitted: make sure the rule can be switched off.
+     *
+     * @param stdClass $data
+     */
+    public function data_postprocessing($data) {
+        parent::data_postprocessing($data);
+
+        $suffix = $this->completion_suffix();
+        if (!empty($data->completionunlocked)) {
+            $completion = $data->{'completion' . $suffix} ?? COMPLETION_TRACKING_NONE;
+            if ($completion != COMPLETION_TRACKING_AUTOMATIC || empty($data->{'completionsubmit' . $suffix})) {
+                $data->{'completionsubmit' . $suffix} = 0;
+            }
+        }
     }
 }

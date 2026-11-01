@@ -49,18 +49,10 @@ class course_module_viewed extends \core\event\course_module_viewed {
     }
 
     /**
-     * Custom validation
+     * Backup/restore mapping of objectid.
      *
-     * @throws \coding_exception
+     * @return array
      */
-    protected function validate_data() {
-        parent::validate_data();
-
-        if (!isset($this->other['content'])) {
-            $this->other['content'] = '';
-        }
-    }
-
     public static function get_objectid_mapping() {
         return array('db' => 'githubsubmission', 'restore' => 'githubsubmission');
     }

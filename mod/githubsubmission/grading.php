@@ -15,7 +15,7 @@
 // along with Moodle.  If not, see <http://www.gnu.org/licenses/>.
 
 /**
- * Grading page for teachers
+ * Submissions list for teachers.
  *
  * @package    mod_githubsubmission
  * @copyright  2025 Your Name
@@ -24,144 +24,110 @@
 
 require_once(__DIR__ . '/../../config.php');
 require_once(__DIR__ . '/lib.php');
+require_once($CFG->libdir . '/gradelib.php');
 
-$id = required_param('id', PARAM_INT); // Course module ID
+use local_githubauth\token_manager;
+use mod_githubsubmission\local\submissions;
+use mod_githubsubmission\local\ui;
 
-$cm = get_coursemodule_from_id('githubsubmission', $id, 0, false, MUST_EXIST);
-$course = $DB->get_record('course', array('id' => $cm->course), '*', MUST_EXIST);
-$githubsubmission = $DB->get_record('githubsubmission', array('id' => $cm->instance), '*', MUST_EXIST);
+$id = required_param('id', PARAM_INT);
 
-require_login($course, true, $cm);
+list($course, $cm) = get_course_and_cm_from_cmid($id, 'githubsubmission');
+$instance = $DB->get_record('githubsubmission', ['id' => $cm->instance], '*', MUST_EXIST);
 
+require_login($course, false, $cm);
 $context = context_module::instance($cm->id);
 require_capability('mod/githubsubmission:grade', $context);
 
-// Page setup
-$PAGE->set_url('/mod/githubsubmission/grading.php', array('id' => $cm->id));
-$PAGE->set_title(format_string($githubsubmission->name));
+$PAGE->set_url('/mod/githubsubmission/grading.php', ['id' => $cm->id]);
+$PAGE->set_title(format_string($instance->name));
 $PAGE->set_heading(format_string($course->fullname));
 $PAGE->set_context($context);
+
+$users = get_enrolled_users($context, 'mod/githubsubmission:submit', 0, 'u.*', 'u.lastname, u.firstname', 0, 0, true);
+$allsubmissions = submissions::get_all((int)$instance->id);
+$userids = array_map('intval', array_keys($users));
+$linked = array_flip(token_manager::filter_linked_users($userids));
+$gradingenabled = (int)$instance->grade !== 0;
+
+$grades = [];
+if ($gradingenabled && $userids) {
+    $gradeinfo = grade_get_grades($course->id, 'mod', 'githubsubmission', $instance->id, $userids);
+    if (!empty($gradeinfo->items)) {
+        $grades = $gradeinfo->items[0]->grades;
+    }
+}
 
 echo $OUTPUT->header();
 echo $OUTPUT->heading(get_string('submissions', 'githubsubmission'));
 
-// Get all enrolled students
-$enrolledusers = get_enrolled_users($context, 'mod/githubsubmission:submit');
+if (!$users) {
+    echo $OUTPUT->notification(get_string('noparticipants', 'githubsubmission'), 'info');
+    echo $OUTPUT->footer();
+    exit;
+}
 
-// Count submissions
-$totalsubmissions = 0;
-foreach ($enrolledusers as $user) {
-    $submission = $DB->get_record('githubsubmission_subs', array(
-        'githubsubmission' => $githubsubmission->id,
-        'userid' => $user->id
-    ));
+if (array_intersect_key($allsubmissions, $users)) {
+    echo html_writer::div(html_writer::link(new moodle_url('/mod/githubsubmission/download_all.php', ['id' => $cm->id]),
+        get_string('downloadallzip', 'githubsubmission'), ['class' => 'btn btn-primary']), 'mb-3');
+}
+
+$table = new html_table();
+$table->attributes['class'] = 'generaltable githubsubmission-submissions';
+$table->head = [
+    get_string('fullname'),
+    get_string('submissionstatus', 'githubsubmission'),
+    get_string('repository', 'githubsubmission'),
+    get_string('branch', 'githubsubmission'),
+    get_string('commitsha', 'githubsubmission'),
+    get_string('lastmodified', 'githubsubmission'),
+];
+if ($gradingenabled) {
+    $table->head[] = get_string('grade', 'githubsubmission');
+}
+$table->head[] = get_string('actions');
+
+foreach ($users as $user) {
+    $userid = (int)$user->id;
+    $submission = $allsubmissions[$userid] ?? null;
+    $row = [
+        $OUTPUT->user_picture($user, ['courseid' => $course->id, 'size' => 24]) . ' ' .
+            html_writer::link(new moodle_url('/user/view.php', ['id' => $userid, 'course' => $course->id]),
+                s(fullname($user))),
+    ];
+
+    $status = ui::status_badges($instance, $submission);
+    if ($submission && !isset($linked[$userid])) {
+        $status .= ' ' . ui::badge(get_string('githubunlinked', 'githubsubmission'), 'danger');
+    }
+    $row[] = $status;
+
+    $actions = [];
     if ($submission) {
-        $totalsubmissions++;
-    }
-}
-
-// Add "Download All" button if there are submissions
-if ($totalsubmissions > 0) {
-    $downloadallurl = new moodle_url('/mod/githubsubmission/download_all.php', array('id' => $cm->id));
-    echo html_writer::div(
-        html_writer::link($downloadallurl, get_string('downloadallzip', 'githubsubmission'),
-            array('class' => 'btn btn-primary mb-3')),
-        '',
-        array('style' => 'margin-bottom: 15px;')
-    );
-}
-
-if (empty($enrolledusers)) {
-    echo $OUTPUT->notification(get_string('nosubmissions', 'githubsubmission'), 'info');
-} else {
-    // Create table
-    $table = new html_table();
-    $table->head = array(
-        get_string('fullname'),
-        get_string('submissionstatus', 'githubsubmission'),
-        get_string('repository', 'githubsubmission'),
-        get_string('branch', 'githubsubmission'),
-        get_string('submissiondate', 'githubsubmission'),
-        get_string('actions')
-    );
-    $table->attributes['class'] = 'generaltable mod-githubsubmission-submissions';
-    $table->colclasses = array('', '', '', '', '', 'actions-column');
-
-    foreach ($enrolledusers as $user) {
-        $submission = $DB->get_record('githubsubmission_subs', array(
-            'githubsubmission' => $githubsubmission->id,
-            'userid' => $user->id
-        ));
-
-        $row = array();
-
-        // Student name
-        $userurl = new moodle_url('/user/view.php', array('id' => $user->id, 'course' => $course->id));
-        $row[] = html_writer::link($userurl, fullname($user));
-
-        if ($submission) {
-            // Submission status
-            $row[] = html_writer::tag('span', get_string('submissionstatussubmitted', 'githubsubmission'),
-                array('class' => 'badge badge-success'));
-
-            // Repository link
-            $repolink = html_writer::link($submission->repositoryurl, $submission->repositoryowner . '/' . $submission->repositoryname,
-                array('target' => '_blank', 'class' => 'repository-link'));
-            $row[] = $repolink;
-
-            // Branch link
-            $branchurl = $submission->repositoryurl . '/tree/' . urlencode($submission->branch);
-            $branchlink = html_writer::link($branchurl, $submission->branch, array('target' => '_blank'));
-            $row[] = $branchlink;
-
-            // Submission date
-            $row[] = userdate($submission->timesubmitted);
-
-            // Actions
-            $actions = array();
-
-            // View repository button (opens repository viewer)
-            $viewrepourl = new moodle_url('/mod/githubsubmission/repository_viewer.php', array(
-                'id' => $cm->id,
-                'userid' => $user->id,
-                'tab' => 'files'
-            ));
-            $actions[] = html_writer::link($viewrepourl, get_string('viewsubmission', 'githubsubmission'),
-                array('class' => 'btn btn-sm btn-secondary'));
-
-            // Grade button (if grading is enabled)
-            if ($githubsubmission->grade > 0) {
-                $gradeurl = new moodle_url('/mod/githubsubmission/grade.php', array(
-                    'id' => $cm->id,
-                    'userid' => $user->id
-                ));
-                $actions[] = html_writer::link($gradeurl, get_string('gradesubmission', 'githubsubmission'),
-                    array('class' => 'btn btn-sm btn-primary'));
-            }
-
-            // Download ZIP with .git button
-            $downloadurl = new moodle_url('/mod/githubsubmission/download_repo.php', array(
-                'id' => $cm->id,
-                'userid' => $user->id
-            ));
-            $actions[] = html_writer::link($downloadurl, get_string('downloadrepowithgit', 'githubsubmission'),
-                array('class' => 'btn btn-sm btn-info'));
-
-            $row[] = implode(' ', $actions);
-        } else {
-            // Not submitted
-            $row[] = html_writer::tag('span', get_string('submissionstatusnotsubmitted', 'githubsubmission'),
-                array('class' => 'badge badge-warning'));
-            $row[] = '-';
-            $row[] = '-';
-            $row[] = '-';
-            $row[] = '-';
-        }
-
-        $table->data[] = $row;
+        $row[] = ui::repository_link($submission);
+        $row[] = ui::branch_link($submission);
+        $row[] = ui::commit_link($submission);
+        $row[] = userdate(submissions::last_submitted($submission), get_string('strftimedatetimeshort', 'langconfig'));
+        $actions[] = html_writer::link(new moodle_url('/mod/githubsubmission/repository_viewer.php',
+            ['id' => $cm->id, 'userid' => $userid]), get_string('viewsubmission', 'githubsubmission'),
+            ['class' => 'btn btn-sm btn-secondary']);
+        $actions[] = html_writer::link(new moodle_url('/mod/githubsubmission/download_repo.php',
+            ['id' => $cm->id, 'userid' => $userid]), get_string('downloadrepo', 'githubsubmission'),
+            ['class' => 'btn btn-sm btn-secondary']);
+    } else {
+        array_push($row, '-', '-', '-', '-');
     }
 
-    echo html_writer::table($table);
+    if ($gradingenabled) {
+        $row[] = isset($grades[$userid]) && $grades[$userid]->grade !== null ? s($grades[$userid]->str_grade) : '-';
+        $actions[] = html_writer::link(new moodle_url('/mod/githubsubmission/grade.php',
+            ['id' => $cm->id, 'userid' => $userid]), get_string('gradesubmission', 'githubsubmission'),
+            ['class' => 'btn btn-sm btn-primary']);
+    }
+
+    $row[] = implode(' ', $actions);
+    $table->data[] = $row;
 }
 
+echo html_writer::table($table);
 echo $OUTPUT->footer();

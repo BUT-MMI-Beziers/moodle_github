@@ -40,23 +40,21 @@ $string['description'] = 'Description';
 $string['allowsubmissionsfromdate'] = 'Allow submissions from';
 $string['allowsubmissionsfromdate_help'] = 'If enabled, students will not be able to submit before this date';
 $string['allowlatesubmissions'] = 'Allow late submissions';
-$string['allowlatesubmissions_help'] = 'If enabled, students can submit repositories after the due date';
+$string['allowlatesubmissions_help'] = 'If enabled, students can still submit after the due date (until the cut-off date, if set) and their submission is marked as late. If disabled, submissions close at the due date.';
 $string['duedate'] = 'Due date';
-$string['duedate_help'] = 'The date by which repositories should be submitted';
+$string['duedate_help'] = 'The date by which repositories should be submitted. Submissions made after this date are marked as late.';
 $string['cutoffdate'] = 'Cut-off date';
-$string['cutoffdate_help'] = 'If set, no submissions will be accepted after this date';
+$string['cutoffdate_help'] = 'If set, no submission is accepted after this date, even when late submissions are allowed.';
 
 // Submission
 $string['selectrepository'] = 'Select repository';
 $string['repository'] = 'Repository';
 $string['repositoryurl'] = 'Repository URL';
 $string['branch'] = 'Branch';
-$string['selectbranch'] = 'Select branch';
 $string['defaultbranch'] = 'Default branch';
 $string['commitsha'] = 'Commit SHA';
 $string['submitrepository'] = 'Submit repository';
 $string['submissionstatus'] = 'Submission status';
-$string['submitted'] = 'Submitted';
 $string['notsubmitted'] = 'Not submitted';
 $string['submissiondate'] = 'Submission date';
 $string['resubmit'] = 'Re-submit';
@@ -65,13 +63,9 @@ $string['submissionsnotopen'] = 'Submissions will open on {$a}';
 // GitHub account
 $string['githubnotlinked'] = 'Your GitHub account is not linked';
 $string['linkgithubaccount'] = 'Link GitHub account';
-$string['nogithubauth'] = 'GitHub authentication plugin is not installed or configured';
 
 // Repository selection
 $string['chooserepository'] = 'Choose a repository';
-$string['loading'] = 'Loading...';
-$string['norepositories'] = 'No repositories found';
-$string['repositoryinfo'] = 'Repository information';
 $string['owner'] = 'Owner';
 $string['visibility'] = 'Visibility';
 $string['private'] = 'Private';
@@ -89,7 +83,6 @@ $string['numberofparticipants'] = 'Participants';
 $string['numberofsubmissions'] = 'Submitted';
 $string['numberofsubmittedsubmissions'] = '{$a->submitted} / {$a->total}';
 $string['downloadrepo'] = 'Download ZIP';
-$string['downloadrepowithgit'] = 'Download ZIP';
 $string['downloadallzip'] = 'Download All ZIP';
 $string['openincodespaces'] = 'Open in Codespaces';
 $string['gradesubmission'] = 'Grade';
@@ -100,21 +93,14 @@ $string['submissionstatusnotsubmitted'] = 'Not submitted';
 // Repository Viewer
 $string['repositoryviewer'] = 'Repository Viewer';
 $string['githistory'] = 'Git History';
-$string['branches'] = 'Branches';
-$string['commithistory'] = 'Commit History';
-$string['fileschanged'] = 'Files changed';
-$string['andmore'] = 'and {$a} more';
 $string['nocommits'] = 'No commits found';
 $string['binaryfile'] = 'Binary file - cannot preview';
 $string['filetoolargetopreview'] = 'File is too large to preview';
 
 // Errors
 $string['error:repositorynotselected'] = 'Please select a repository';
-$string['error:branchnotselected'] = 'Please select a branch';
-$string['error:submitfailed'] = 'Failed to submit repository';
 $string['error:norepoaccess'] = 'Could not access repository';
 $string['error:invalidrepo'] = 'Invalid repository';
-$string['error:studenttokennotfound'] = 'Student GitHub token not found';
 $string['error:studentneedsrelink'] = 'The student {$a} needs to re-link their GitHub account. Please ask them to go to their profile settings and link their GitHub account again.';
 $string['error:cannotloadrepository'] = 'Cannot load repository contents';
 $string['error:cannotloadcommits'] = 'Cannot load commit history';
@@ -122,7 +108,6 @@ $string['error:cannotloadcommits'] = 'Cannot load commit history';
 // Events
 $string['eventsubmissioncreated'] = 'GitHub submission created';
 $string['eventsubmissionupdated'] = 'GitHub submission updated';
-$string['eventsubmissionviewed'] = 'GitHub submission viewed';
 
 // Privacy
 $string['privacy:metadata:githubsubmission_subs'] = 'Information about GitHub repository submissions';
@@ -136,3 +121,51 @@ $string['completionsubmit'] = 'Student must submit a repository to complete this
 
 // Other
 $string['noinstances'] = 'No GitHub submission activities in this course';
+
+// Added in the 2026 refactoring.
+$string['activitydate:cutoff'] = 'Cut-off:';
+$string['activitydate:due'] = 'Due:';
+$string['activitydate:opened'] = 'Opened:';
+$string['activitydate:opens'] = 'Opens:';
+$string['availability'] = 'Availability';
+$string['branch_help'] = 'Name of the branch to submit. Leave empty to submit the default branch of the repository. The latest commit of the branch is recorded when you submit: push your work before submitting.';
+$string['branchhead'] = 'Current state of branch {$a}';
+$string['completiondetail:submit'] = 'Submit a repository';
+$string['error:branchnotfound'] = 'Branch "{$a}" does not exist in this repository';
+$string['error:cannotlistrepositories'] = 'Your repositories could not be loaded from GitHub. Please try again later.';
+$string['error:clonefailed'] = 'The repository could not be cloned from GitHub.';
+$string['error:cutoffbeforedue'] = 'The cut-off date cannot be earlier than the due date';
+$string['error:cutoffbeforeopen'] = 'The cut-off date cannot be earlier than the "allow submissions from" date';
+$string['error:duebeforeopen'] = 'The due date cannot be earlier than the "allow submissions from" date';
+$string['error:gitnotavailable'] = 'Git is not available on the server, the repository cannot be downloaded. Ask your administrator to install git (2.31 or later) and to allow PHP to run it.';
+$string['error:gradeoutofrange'] = 'Enter a number between 0 and {$a}';
+$string['error:invalidbranch'] = 'This is not a valid branch name';
+$string['error:invalidgrade'] = 'Invalid grade';
+$string['error:nosubmission'] = 'No submission found for this user';
+$string['error:notastudent'] = 'This user cannot submit to this activity';
+$string['error:zipfailed'] = 'The ZIP archive could not be created.';
+$string['githubunlinked'] = 'GitHub link missing';
+$string['gradeinput'] = 'Grade';
+$string['gradeinput_help'] = 'Enter a number, decimals allowed. Leave empty to remove the grade.';
+$string['gradelockedoroverridden'] = 'This grade is locked or overridden in the gradebook: changes made here will not be applied.';
+$string['gradesaved'] = 'Grade saved';
+$string['gradingdisabled'] = 'Grading is disabled for this activity';
+$string['lastmodified'] = 'Last modified';
+$string['late'] = 'Late';
+$string['latesubmissionwarning'] = 'The due date has passed: your submission will be marked as late.';
+$string['noparticipants'] = 'No students can submit to this activity';
+$string['norepositorieshelp'] = 'No repository is available. Make sure the GitHub App has access to the repositories you want to submit (<a href="{$a}">manage your GitHub account</a>).';
+$string['privacy:metadata:core_grades'] = 'Grades are stored in the gradebook.';
+$string['privacy:metadata:githubsubmission_subs:commitsha'] = 'The commit recorded at submission time';
+$string['privacy:metadata:githubsubmission_subs:repositoryname'] = 'The name of the submitted repository';
+$string['privacy:metadata:githubsubmission_subs:repositoryowner'] = 'The owner of the submitted repository';
+$string['privacy:metadata:githubsubmission_subs:timemodified'] = 'The time of the last resubmission';
+$string['resetsubmissions'] = 'Delete all GitHub submissions';
+$string['submissionsaved'] = 'Your repository has been submitted';
+$string['submissionsclosed'] = 'Submissions are closed for this activity';
+$string['submittedcommit'] = 'Submitted commit ({$a})';
+$string['submittedmarker'] = 'Submitted';
+$string['unsupportedentry'] = 'This entry (symbolic link or submodule) cannot be previewed.';
+$string['viewinglive'] = 'You are viewing the current state of {$a}. It may include changes pushed after the submission.';
+$string['viewingref'] = 'Version';
+$string['viewingsubmitted'] = 'You are viewing the commit recorded at submission time (branch {$a}).';

@@ -1,0 +1,68 @@
+/* Repository viewer. */
+.path-mod-githubsubmission .githubsubmission-breadcrumb {
+    padding: .5rem .75rem;
+    background: #f5f5f5;
+    border-radius: .25rem;
+    word-break: break-all;
+}
+
+.path-mod-githubsubmission .githubsubmission-files td:first-child .icon {
+    margin-right: .4rem;
+}
+
+.path-mod-githubsubmission .githubsubmission-code {
+    max-height: 70vh;
+    padding: 1rem;
+    overflow: auto;
+    background: #f6f8fa;
+    border: 1px solid #e1e4e8;
+    border-radius: .25rem;
+    font-size: .85rem;
+}
+
+.path-mod-githubsubmission .githubsubmission-refselector form {
+    display: inline-block;
+}
+
+/* Commit history and graph. */
+.path-mod-githubsubmission .githubsubmission-history {
+    position: relative;
+}
+
+.path-mod-githubsubmission .githubsubmission-graph {
+    position: absolute;
+    top: 0;
+    left: 0;
+}
+
+.path-mod-githubsubmission .githubsubmission-commit {
+    min-height: 3rem;
+    padding: .4rem 0;
+    border-bottom: 1px solid #e1e4e8;
+}
+
+.path-mod-githubsubmission .githubsubmission-sha {
+    margin-right: .5rem;
+    padding: .1rem .35rem;
+    background: #f3f4f6;
+    border-radius: .2rem;
+    font-family: SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+.path-mod-githubsubmission .githubsubmission-commit-title {
+    font-weight: 500;
+}
+
+.path-mod-githubsubmission .githubsubmission-commit-meta {
+    color: #6a737d;
+    font-size: .8rem;
+}
+
+/* Submissions table. */
+.path-mod-githubsubmission .githubsubmission-submissions td {
+    vertical-align: middle;
+}
+
+.path-mod-githubsubmission .githubsubmission-submissions .btn {
+    margin: .1rem 0;
+}
