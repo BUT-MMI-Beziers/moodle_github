@@ -29,7 +29,7 @@ l'ensemble des points listés ci-dessous sauf mention contraire.
 
 | # | Constat | Impact | Correction |
 |---|---------|--------|------------|
-| C1 | Le clone se faisait avec `https://TOKEN@github.com/...` : git écrit cette URL dans `.git/config`, qui était zippé et **envoyé à l'enseignant**. Le token apparaissait aussi dans `ps` et dans les messages de debug. | Fuite du token d'accès GitHub de chaque étudiant (accès à ses dépôts privés). | Le token passe par l'environnement de git (`GIT_CONFIG_COUNT`, git ≥ 2.31) ; l'URL distante est propre. Vérifié par test réel. |
+| C1 | Le clone se faisait avec `https://TOKEN@github.com/...` : git écrit cette URL dans `.git/config`, qui était zippé et **envoyé à l'enseignant**. Le token apparaissait aussi dans `ps` et dans les messages de debug. | Fuite du token d'accès GitHub de chaque étudiant (accès à ses dépôts privés). | Le token est fourni à git par un *credential helper* qui le lit dans l'environnement (toutes versions de git) ; l'URL distante est propre. Vérifié par test réel. |
 | C2 | Noms de fichiers et de branches affichés sans échappement dans le visualiseur (`html_writer::link($url, $item->name)`, `<option>`, badges, titre de fichier). Git accepte `<img src=x onerror=…>` comme nom de fichier et `<svg/onload=…>` comme nom de branche. | XSS stockée exécutée dans la session de l'enseignant (notes, données du cours…). | Tout ce qui vient de GitHub ou de la base est échappé ; affichage centralisé (`repository_browser`, `ui`). |
 | C3 | Si la liste de dépôts de l'étudiant était vide, l'élément `select` de QuickForm acceptait **n'importe quelle valeur** ; une URL `javascript:…//github.com/a/b` passait la regex et était rendue en `href` dans les pages enseignant. | XSS stockée contre les enseignants. | Le dépôt est revalidé côté serveur contre la liste, puis lu via l'API ; propriétaire, nom et URL viennent de GitHub. Les liens sont reconstruits depuis des noms validés (`github_links`), jamais depuis l'URL stockée. L'upgrade réécrit les URL existantes. |
 | C4 | Le ZIP suivait les liens symboliques (`ZipArchive::addFile`). Un étudiant pouvait committer `leak -> /var/www/moodle/config.php`. | Divulgation de fichiers du serveur (identifiants de base de données) dans le ZIP enseignant. | Checkout avec `core.symlinks=false` et liens ignorés à l'archivage. Protocoles git limités à https. |
@@ -73,6 +73,51 @@ l'ensemble des points listés ci-dessous sauf mention contraire.
 - `require_once($CFG->…)` sans `global $CFG` dans une classe autoloadée.
 - Documentation inexacte (événements et privacy annoncés mais absents, « version exacte » de dépendance).
 
+## Accès aux dépôts privés (enquête de novembre 2026)
+
+Symptôme remonté : un enseignant n'arrivait pas à récupérer les dépôts privés des étudiants.
+Quatre causes indépendantes, de la plus probable à la moins probable :
+
+1. **Téléchargement ZIP impossible pour tout dépôt privé (cause déterministe).** Le clone utilisait
+   `https://TOKEN@github.com/…` : le token y est un *nom d'utilisateur sans mot de passe*. Un dépôt
+   privé répond 401, git cherche alors à demander le mot de passe dans un terminal et, sous PHP
+   (pas de TTY), échoue : `fatal: could not read Password … No such device or address`. Un dépôt public
+   ne déclenche pas de 401, d'où l'impression que « seuls les privés » posaient problème.
+   Reproduit avec git 2.43. **Corrigé** : un *credential helper* fournit `x-access-token` + le token
+   (format documenté par GitHub pour les tokens d'application), lu dans l'environnement. Fonctionne
+   avec toutes les versions de git (la première version de la refonte utilisait `GIT_CONFIG_COUNT`,
+   ignoré silencieusement avant git 2.31, par exemple sur Debian 11).
+2. **Liens ouverts avec le compte GitHub de l'enseignant.** Le bouton « Download ZIP » de la page de
+   notation pointait vers l'archive github.com, comme les liens dépôt / branche / commit et
+   Codespaces : ils s'ouvrent dans le navigateur avec la session GitHub *de l'enseignant*, qui
+   n'a pas accès aux dépôts privés de l'étudiant (GitHub répond 404). Le serveur, lui, a toujours
+   utilisé le token de l'étudiant. **Corrigé** : téléchargement via Moodle, liens principaux vers le
+   visualiseur Moodle (token de l'étudiant), liens GitHub signalés comme utilisant votre compte et
+   note explicative.
+3. **Tokens perdus.** Les tokens des GitHub Apps expirent toutes les 8 h et sont rafraîchis
+   automatiquement ; l'ancien code supprimait pourtant le token sur une limite de débit, une erreur
+   réseau, un échec de rafraîchissement ou deux rafraîchissements concurrents (« l'étudiant doit
+   relier son compte »). En relinkant, un étudiant dont l'application était déjà installée était
+   envoyé sur la page d'installation, qui ne revient vers Moodle que si « Redirect on update » est
+   coché : aucun nouveau token n'était créé. **Corrigé** : suppression uniquement sur rejet explicite,
+   verrou de rafraîchissement, liaison par autorisation OAuth (revient toujours vers Moodle) puis
+   installation de l'application seulement si elle n'est installée nulle part.
+4. **Dépôt hors du périmètre de l'installation.** Un token utilisateur de GitHub App n'atteint que les
+   dépôts accessibles à la fois à l'utilisateur et à l'installation de l'application. Si l'étudiant
+   retire le dépôt de l'installation (« Only select repositories »), désinstalle l'application, ou
+   rend un dépôt d'organisation où l'application n'est pas installée, GitHub répond 404 alors que le
+   token est valide. **Désormais diagnostiqué** dans le visualiseur et les ZIP (message explicite
+   indiquant quoi demander à l'étudiant) ; la page de rendu et la page du compte indiquent comment
+   donner accès à un dépôt.
+
+Configuration de l'application GitHub à vérifier : permission *Contents: Read-only* (sans elle,
+l'API et git renvoient 404 sur les dépôts privés), *Request user authorization (OAuth) during
+installation* cochée, callback `…/local/githubauth/callback.php`, slug renseigné dans Moodle.
+
+Pour savoir laquelle vous a touché : visualiseur OK mais ZIP en échec → cause 1 ; page 404 sur
+github.com → cause 2 ; « l'étudiant doit relier son compte » → cause 3 ; « impossible de charger le
+dépôt » dans le visualiseur → cause 4.
+
 ## Changements de comportement à communiquer
 
 - **Enseignants** : le visualiseur et les ZIP montrent par défaut le **commit rendu**. Les rendus après
@@ -83,7 +128,8 @@ l'ensemble des points listés ci-dessous sauf mention contraire.
 - **Administrateurs** :
   - les tokens sont chiffrés avec la clé du site (`$CFG->dataroot/secret/key`) : **la conserver lors
     d'une migration de serveur**, sinon les étudiants devront relier leur compte ;
-  - git ≥ 2.31 est requis sur le serveur pour télécharger les dépôts privés ;
+  - git doit être installé sur le serveur et exécutable par PHP (`proc_open`) pour les téléchargements ZIP ;
+  - vérifier la configuration de l'application GitHub (voir « Accès aux dépôts privés ») ;
   - dans les ZIP, les liens symboliques sont des fichiers texte contenant leur cible.
 
 ## Dette restante et recommandations
@@ -105,6 +151,9 @@ l'ensemble des points listés ci-dessous sauf mention contraire.
 - [ ] Mise à jour depuis 1.1.0 : tokens chiffrés en base, étudiants toujours liés.
 - [ ] Liaison avec slug d'App (installation) et sans slug (OAuth) ; lien forgé `callback.php?code=x` sans `state` → pas de liaison.
 - [ ] Rendu d'un dépôt privé ; branche vide ; branche inexistante (erreur).
+- [ ] En enseignant : visualiseur **et** ZIP d'un dépôt privé ; liens de dépôt/branche/commit ouvrant le visualiseur.
+- [ ] Re-liaison d'un étudiant dont l'application est déjà installée : retour direct dans Moodle.
+- [ ] Dépôt retiré de l'installation de l'application : message « l'autorisation ne donne plus accès à ce dépôt ».
 - [ ] Rendu impossible avant ouverture, après échéance (retards interdits), après date limite.
 - [ ] Visualiseur : commit rendu par défaut, bascule sur une branche, fichier nommé `<b>x</b>.txt` affiché littéralement.
 - [ ] ZIP individuel et global : `.git/config` sans token, `_summary.txt`, homonymes, étudiant au nom accentué.

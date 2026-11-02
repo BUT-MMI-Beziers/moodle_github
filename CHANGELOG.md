@@ -23,6 +23,11 @@ Audit and refactoring, see [docs/AUDIT.md](docs/AUDIT.md) for the full report.
 - Course backup, import and copy crashed on courses containing the activity (backup code was missing).
 - Tokens were deleted on GitHub rate limits and network errors; a token is now discarded only when
   GitHub rejects both the token and its refresh token. Concurrent refreshes are serialised.
+- ZIP downloads of private repositories always failed: the token was passed as a user name without
+  password, so git tried to prompt for a password on GitHub's 401 and died without a terminal.
+  A credential helper now provides it (works with every git version).
+- Teachers get an explicit reason when a repository cannot be read (authorisation rejected,
+  repository outside the GitHub App installation, branch deleted, GitHub unavailable).
 - Due date, cut-off date and "allow late submissions" are enforced; the opening date is enforced on
   the submission page too. Late submissions are flagged.
 - The repository viewer and downloads show the commit recorded at submission time instead of the
@@ -46,7 +51,10 @@ Audit and refactoring, see [docs/AUDIT.md](docs/AUDIT.md) for the full report.
 - `scripts/check.sh`, standalone test suite and CI workflow.
 
 ### Changed
-- Git 2.31 or later is required on the server to download private repositories.
+- Account linking uses the OAuth authorisation (which always redirects back to Moodle) and only sends
+  the user to the GitHub App installation page when the app is installed nowhere.
+- Teacher links to repositories, branches and commits open the repository viewer (student's
+  authorisation); GitHub links are flagged as using the teacher's own account.
 - Repository viewer rewritten (AMD commit graph, no inline JavaScript or CSS).
 - Unused page `view_submission.php` and dead code removed.
 

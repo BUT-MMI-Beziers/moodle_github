@@ -23,7 +23,7 @@ Module d'activité qui permet :
 
 - Moodle 3.11+ (4.5 LTS recommandé)
 - PHP 7.3+ avec les extensions `curl`, `zip` et `sodium`
-- `git` 2.31+ sur le serveur, exécutable par PHP (`proc_open`), pour les téléchargements ZIP des dépôts privés
+- `git` sur le serveur, exécutable par PHP (`proc_open`), pour les téléchargements ZIP
 
 ## Installation
 
@@ -55,29 +55,42 @@ cp -r mod/githubsubmission /path/to/moodle/mod/
    - **GitHub App name** : Moodle GitHub Integration (ou un nom de votre choix)
    - **Homepage URL** : URL de votre site Moodle
    - **Callback URL** : `https://votremoodle.com/local/githubauth/callback.php`
+   - **Request user authorization (OAuth) during installation** : **cochée**
    - **Webhook** : Décochez "Active"
 
 3. **Permissions** :
-   - Repository permissions > Contents : **Read-only**
-   - Repository permissions > Metadata : **Read-only**
-   - Account permissions > Email addresses : **Read-only**
+   - Repository permissions > Contents : **Read-only** (indispensable : sans elle, les dépôts privés renvoient 404)
+   - Repository permissions > Metadata : **Read-only** (ajoutée automatiquement)
 
-4. **Where can this GitHub App be installed?** : Choisissez selon vos besoins
-   - "Only on this account" pour usage interne
-   - "Any account" pour usage public
+4. **Where can this GitHub App be installed?** : **Any account**.
+   Chaque étudiant installe l'application sur *son* compte et choisit les dépôts accessibles :
+   un token d'étudiant n'atteint que les dépôts couverts par son installation. Avec « Only on this
+   account », les étudiants ne peuvent pas l'installer et leurs dépôts privés restent inaccessibles.
 
 5. Cliquez sur **Create GitHub App**
 
 6. Après la création :
+   - Notez le **slug** (dernière partie de l'URL de l'application, `github.com/apps/<slug>`)
    - Notez le **Client ID**
    - Générez un **Client Secret** et notez-le
 
 ### 2. Configurer le plugin dans Moodle
 
 1. Accédez à **Administration du site > Plugins > Plugins locaux > GitHub Authentication**
-2. Entrez le **Client ID** de votre GitHub App
-3. Entrez le **Client Secret** de votre GitHub App
-4. Sauvegardez les paramètres
+2. Entrez le **slug** de votre GitHub App (sans slug, le plugin se comporte comme une ancienne « OAuth App »)
+3. Entrez le **Client ID** de votre GitHub App
+4. Entrez le **Client Secret** de votre GitHub App
+5. Sauvegardez les paramètres
+
+### Dépôts privés : qui accède à quoi ?
+
+- Le visualiseur de dépôt et les téléchargements ZIP utilisent **l'autorisation GitHub de l'étudiant** :
+  ils fonctionnent pour ses dépôts privés, à condition que l'application GitHub y ait accès
+  (l'étudiant choisit les dépôts lors de l'installation, et peut les modifier depuis la page de son compte).
+- Les liens « Ouvrir sur GitHub » et Codespaces s'ouvrent avec **le compte GitHub de l'enseignant** :
+  pour un dépôt privé, ils ne fonctionnent que si l'étudiant a donné accès à l'enseignant sur GitHub.
+- Si un dépôt devient inaccessible, le visualiseur et le fichier `_summary.txt` des ZIP indiquent pourquoi
+  (autorisation rejetée, dépôt hors du périmètre de l'application, branche supprimée, GitHub indisponible).
 
 ## Utilisation
 

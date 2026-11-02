@@ -83,7 +83,7 @@ moodle_github/
 │   │   ├── form/                 # submit_form, grade_form
 │   │   ├── local/
 │   │   │   ├── github_links.php        # Safe https://github.com URL builders
-│   │   │   ├── repository_archiver.php # git clone + ZIP (token via env, no symlinks)
+│   │   │   ├── repository_archiver.php # git clone + ZIP (token via credential helper + env, no symlinks)
 │   │   │   ├── repository_browser.php  # Files / history rendering (escaped)
 │   │   │   ├── submission_window.php   # Opening / due / cut-off rules
 │   │   │   ├── submissions.php         # Submission persistence, events, completion
@@ -817,6 +817,10 @@ $api = \local_githubauth\token_manager::get_api_for_user($studentid);
 
 Only an HTTP 401 makes a token invalid: rate limits and network errors must never delete it.
 Never put a token in a URL or on a command line (see `repository_archiver`).
+
+A GitHub App user token only reaches repositories covered by the student's installation of the app.
+Everything a teacher opens on github.com uses the teacher's own GitHub session (404 on private repos):
+teacher-facing links must go through the repository viewer (`ui::viewer_url()`), which uses the student's token.
 
 #### 7. Untrusted GitHub Data
 
