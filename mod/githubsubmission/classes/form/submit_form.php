@@ -39,6 +39,7 @@ require_once($CFG->libdir . '/formslib.php');
  *  - api (github_api) authenticated as the student
  *  - repositories (array) full_name => label, as returned by the API
  *  - submission (stdClass|false) existing submission
+ *  - installurl (string|null) GitHub App installation page, to grant access to more repositories
  *
  * The repository and branch are verified against the GitHub API during validation;
  * the canonical values are then available through {@see get_resolved()}.
@@ -59,6 +60,10 @@ class submit_form extends \moodleform {
             ['' => get_string('chooserepository', 'githubsubmission')] + $customdata['repositories']);
         $mform->setType('repository', PARAM_TEXT);
         $mform->addRule('repository', get_string('error:repositorynotselected', 'githubsubmission'), 'required', null, 'client');
+        if (!empty($customdata['installurl'])) {
+            $mform->addElement('static', 'repositoryaccess', '',
+                get_string('repositoryaccesshelp', 'local_githubauth', s($customdata['installurl'])));
+        }
 
         $mform->addElement('text', 'branch', get_string('branch', 'githubsubmission'), ['size' => 40]);
         $mform->setType('branch', PARAM_RAW_TRIMMED);

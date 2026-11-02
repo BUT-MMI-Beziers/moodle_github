@@ -32,9 +32,14 @@ defined('MOODLE_INTERNAL') || die();
  * Clones a submission (full history, checked out at the submitted commit) and zips it.
  *
  * Security notes:
- *  - the access token is passed to git through environment variables (GIT_CONFIG_COUNT,
- *    git >= 2.31), never on the command line (visible in `ps`) nor in the remote URL
- *    (which git would persist in .git/config, i.e. inside the ZIP sent to the teacher);
+ *  - the access token is handed to git by a credential helper that reads it from the
+ *    environment: it works with every git version and never appears on the command line
+ *    (visible in `ps`) nor in the remote URL (which git would persist in .git/config, i.e.
+ *    inside the ZIP sent to the teacher). The token is sent as the HTTP password with the
+ *    "x-access-token" user name, as documented by GitHub for app tokens. (The original
+ *    https://TOKEN@github.com form had no password: on the 401 returned for private
+ *    repositories git tried to prompt for one and died without a terminal.) Helpers
+ *    configured on the server are disabled, so no other credential can be used;
  *  - symlinks are checked out as plain files and skipped when zipping, so a student cannot
  *    make the server package arbitrary local files (e.g. config.php);
  *  - only the https protocol is allowed (no file://, ssh, ext:: tricks through submodules);
@@ -44,8 +49,17 @@ defined('MOODLE_INTERNAL') || die();
  */
 class repository_archiver {
 
+    /** @var string Environment variable carrying the token to the credential helper */
+    const TOKEN_ENV = 'GITHUBSUBMISSION_GIT_TOKEN';
+
+    /** @var string Credential helper answering git's "get" requests from the environment */
+    const CREDENTIAL_HELPER = '!f() { test "$1" = get || return 0; echo username=x-access-token; ' .
+        'echo "password=$' . self::TOKEN_ENV . '"; }; f';
+
     /** @var string[] Options applied to every git invocation */
     const SAFE_OPTIONS = [
+        '-c', 'credential.helper=',
+        '-c', 'credential.helper=' . self::CREDENTIAL_HELPER,
         '-c', 'core.symlinks=false',
         '-c', 'protocol.allow=never',
         '-c', 'protocol.https.allow=always',
@@ -85,7 +99,7 @@ class repository_archiver {
      * @param string $token Access token of the student
      * @param string $targetdir Directory to create
      * @return bool True if the work tree is at the submitted commit, false if only the branch head was available
-     * @throws \moodle_exception If the clone failed
+     * @throws \moodle_exception If the clone failed; the error code tells why (see classify_failure())
      */
     public function clone_submission(\stdClass $submission, string $token, string $targetdir): bool {
         $remote = github_links::repository($submission->repositoryowner, $submission->repositoryname);
@@ -105,7 +119,7 @@ class repository_archiver {
             ['clone', '--quiet', '--branch', $submission->branch, '--', $remote . '.git', $tmpname], $env, $parent);
         if ($code !== 0 || !is_dir($parent . '/' . $tmpname . '/.git') || !rename($parent . '/' . $tmpname, $targetdir)) {
             debugging('git clone failed: ' . $output, DEBUG_DEVELOPER);
-            throw new \moodle_exception('error:clonefailed', 'mod_githubsubmission');
+            throw new \moodle_exception(self::classify_failure($output), 'mod_githubsubmission');
         }
 
         $sha = (string)$submission->commitsha;
@@ -118,6 +132,25 @@ class repository_archiver {
         // The commit may no longer be reachable from the branch (force push): fetch it explicitly.
         list($code) = $this->run(['fetch', '--quiet', 'origin', $sha], $env, $targetdir);
         return $code === 0 && $this->checkout($targetdir, $sha, $env);
+    }
+
+    /**
+     * Error string id explaining a failed clone from git's (LC_ALL=C) output.
+     *
+     * @param string $output
+     * @return string
+     */
+    public static function classify_failure(string $output): string {
+        if (stripos($output, 'Authentication failed') !== false || stripos($output, 'could not read Password') !== false) {
+            return 'error:clone:tokenrejected';
+        }
+        if (preg_match('/Remote branch .* not found|Could not find remote branch/i', $output)) {
+            return 'error:clone:branchgone';
+        }
+        if (stripos($output, 'Repository not found') !== false || preg_match("/repository '.*' not found/i", $output)) {
+            return 'error:clone:notaccessible';
+        }
+        return 'error:clonefailed';
     }
 
     /**
@@ -183,7 +216,9 @@ class repository_archiver {
             // PHP-FPM usually clears the environment.
             $env['PATH'] = '/usr/local/bin:/usr/bin:/bin';
         }
+        // Never wait for a human: no terminal prompt, no graphical askpass inherited from the server.
         $env['GIT_TERMINAL_PROMPT'] = '0';
+        unset($env['GIT_ASKPASS'], $env['SSH_ASKPASS']);
         $env['LC_ALL'] = 'C';
         return $env;
     }
@@ -196,9 +231,7 @@ class repository_archiver {
      */
     protected function auth_env(string $token): array {
         $env = $this->base_env();
-        $env['GIT_CONFIG_COUNT'] = '1';
-        $env['GIT_CONFIG_KEY_0'] = 'http.https://github.com/.extraheader';
-        $env['GIT_CONFIG_VALUE_0'] = 'Authorization: Basic ' . base64_encode('x-access-token:' . $token);
+        $env[self::TOKEN_ENV] = $token;
         return $env;
     }
 

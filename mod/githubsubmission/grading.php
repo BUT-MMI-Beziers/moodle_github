@@ -105,12 +105,12 @@ foreach ($users as $user) {
 
     $actions = [];
     if ($submission) {
-        $row[] = ui::repository_link($submission);
-        $row[] = ui::branch_link($submission);
-        $row[] = ui::commit_link($submission);
+        $viewerurl = ui::viewer_url($cm->id, $userid);
+        $row[] = ui::repository_link($submission, $viewerurl);
+        $row[] = ui::branch_link($submission, $viewerurl);
+        $row[] = ui::commit_link($submission, $viewerurl);
         $row[] = userdate(submissions::last_submitted($submission), get_string('strftimedatetimeshort', 'langconfig'));
-        $actions[] = html_writer::link(new moodle_url('/mod/githubsubmission/repository_viewer.php',
-            ['id' => $cm->id, 'userid' => $userid]), get_string('viewsubmission', 'githubsubmission'),
+        $actions[] = html_writer::link($viewerurl, get_string('viewsubmission', 'githubsubmission'),
             ['class' => 'btn btn-sm btn-secondary']);
         $actions[] = html_writer::link(new moodle_url('/mod/githubsubmission/download_repo.php',
             ['id' => $cm->id, 'userid' => $userid, 'sesskey' => sesskey()]), get_string('downloadrepo', 'githubsubmission'),
@@ -131,4 +131,5 @@ foreach ($users as $user) {
 }
 
 echo html_writer::table($table);
+echo ui::access_note();
 echo $OUTPUT->footer();

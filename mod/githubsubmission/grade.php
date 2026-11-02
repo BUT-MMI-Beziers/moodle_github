@@ -98,12 +98,11 @@ echo $OUTPUT->header();
 echo $OUTPUT->heading(get_string('gradesubmission', 'githubsubmission') . ': ' . s(fullname($student)));
 
 if ($submission) {
-    echo ui::submission_details($instance, $submission);
+    $viewerurl = ui::viewer_url($cm->id, $userid);
+    echo ui::submission_details($instance, $submission, $viewerurl);
 
     $actions = [
-        html_writer::link(new moodle_url('/mod/githubsubmission/repository_viewer.php',
-            ['id' => $cm->id, 'userid' => $userid]), get_string('viewsubmission', 'githubsubmission'),
-            ['class' => 'btn btn-secondary']),
+        html_writer::link($viewerurl, get_string('viewsubmission', 'githubsubmission'), ['class' => 'btn btn-secondary']),
         html_writer::link(new moodle_url('/mod/githubsubmission/download_repo.php',
             ['id' => $cm->id, 'userid' => $userid, 'sesskey' => sesskey()]), get_string('downloadrepo', 'githubsubmission'),
             ['class' => 'btn btn-secondary']),
@@ -112,9 +111,10 @@ if ($submission) {
         $submission->branch);
     if ($codespaces) {
         $actions[] = html_writer::link($codespaces, get_string('openincodespaces', 'githubsubmission'),
-            ['class' => 'btn btn-secondary', 'target' => '_blank', 'rel' => 'noopener noreferrer']);
+            ['class' => 'btn btn-outline-secondary', 'target' => '_blank', 'rel' => 'noopener noreferrer']);
     }
-    echo html_writer::div(implode(' ', $actions), 'githubsubmission-actions my-3');
+    echo html_writer::div(implode(' ', $actions), 'githubsubmission-actions mt-3');
+    echo ui::access_note();
 } else {
     echo $OUTPUT->notification(get_string('notsubmitted', 'githubsubmission'), 'info');
 }

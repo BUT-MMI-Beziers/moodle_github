@@ -57,6 +57,9 @@ class repository_browser {
     /** @var string Current ref (commit SHA or branch name) */
     private $ref;
 
+    /** @var \stdClass|null Repository details, once check_access() succeeded */
+    private $repository = null;
+
     /**
      * Constructor.
      *
@@ -111,6 +114,40 @@ class repository_browser {
             $parts[] = $part;
         }
         return implode('/', $parts);
+    }
+
+    /**
+     * Check that the student's authorisation can read the submitted repository.
+     *
+     * A user token of a GitHub App only reaches repositories that both the user and the app
+     * installation can access: a repository removed from the installation (or deleted, renamed)
+     * answers 404 although the token itself is still valid.
+     *
+     * @return string|null Null when readable, otherwise the id of a string explaining why not
+     */
+    public function check_access(): ?string {
+        $repository = $this->api->get_repository($this->submission->repositoryowner, $this->submission->repositoryname);
+        if ($repository) {
+            $this->repository = $repository;
+            return null;
+        }
+        switch ($this->api->get_last_http_code()) {
+            case 401:
+                return 'error:clone:tokenrejected';
+            case 404:
+                return 'error:clone:notaccessible';
+            default:
+                return 'error:githubunavailable';
+        }
+    }
+
+    /**
+     * Whether the repository is private (null when unknown).
+     *
+     * @return bool|null
+     */
+    public function is_private(): ?bool {
+        return $this->repository ? !empty($this->repository->private) : null;
     }
 
     /**

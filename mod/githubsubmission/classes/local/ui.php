@@ -84,43 +84,94 @@ class ui {
     }
 
     /**
-     * Repository link of a submission.
+     * URL of the repository viewer of a submission.
      *
-     * @param \stdClass $submission
-     * @return string
+     * The viewer reads the repository with the student's authorisation, so it works for private
+     * repositories, unlike github.com links which open with the teacher's own GitHub session.
+     *
+     * @param int $cmid Course module id
+     * @param int $userid Student id
+     * @param array $params Extra parameters (tab, ref...)
+     * @return \moodle_url
      */
-    public static function repository_link(\stdClass $submission): string {
-        return github_links::link(
-            github_links::repository($submission->repositoryowner, $submission->repositoryname),
-            $submission->repositoryowner . '/' . $submission->repositoryname
-        );
+    public static function viewer_url(int $cmid, int $userid, array $params = []): \moodle_url {
+        return new \moodle_url('/mod/githubsubmission/repository_viewer.php', ['id' => $cmid, 'userid' => $userid] + $params);
     }
 
     /**
-     * Branch link of a submission.
+     * Small external link to GitHub (opens with the viewer's own GitHub account).
      *
-     * @param \stdClass $submission
+     * @param string|null $url URL built by github_links
      * @return string
      */
-    public static function branch_link(\stdClass $submission): string {
-        return github_links::link(
+    public static function github_icon_link(?string $url): string {
+        global $OUTPUT;
+
+        if ($url === null) {
+            return '';
+        }
+        $label = get_string('openongithub', 'githubsubmission');
+        return ' ' . html_writer::link($url, $OUTPUT->pix_icon('i/externallink', $label),
+            ['target' => '_blank', 'rel' => 'noopener noreferrer', 'title' => $label]);
+    }
+
+    /**
+     * Link text pointing to the viewer when one is given (teachers), to GitHub otherwise (students).
+     *
+     * @param string $text Plain text
+     * @param string|null $githuburl URL built by github_links
+     * @param \moodle_url|null $viewerurl
+     * @param array $attributes
+     * @return string
+     */
+    protected static function link(string $text, ?string $githuburl, ?\moodle_url $viewerurl, array $attributes = []): string {
+        if ($viewerurl === null) {
+            return github_links::link($githuburl, $text, $attributes);
+        }
+        return html_writer::link($viewerurl, s($text), $attributes) . self::github_icon_link($githuburl);
+    }
+
+    /**
+     * Repository link of a submission.
+     *
+     * @param \stdClass $submission
+     * @param \moodle_url|null $viewerurl Viewer URL (teachers), null to link to GitHub
+     * @return string
+     */
+    public static function repository_link(\stdClass $submission, ?\moodle_url $viewerurl = null): string {
+        return self::link($submission->repositoryowner . '/' . $submission->repositoryname,
+            github_links::repository($submission->repositoryowner, $submission->repositoryname),
+            $viewerurl ? new \moodle_url($viewerurl, ['tab' => 'files']) : null);
+    }
+
+    /**
+     * Branch link of a submission (current state of the branch).
+     *
+     * @param \stdClass $submission
+     * @param \moodle_url|null $viewerurl Viewer URL (teachers), null to link to GitHub
+     * @return string
+     */
+    public static function branch_link(\stdClass $submission, ?\moodle_url $viewerurl = null): string {
+        return self::link($submission->branch,
             github_links::branch($submission->repositoryowner, $submission->repositoryname, $submission->branch),
-            $submission->branch
-        );
+            $viewerurl ? new \moodle_url($viewerurl, ['tab' => 'history', 'ref' => $submission->branch]) : null);
     }
 
     /**
      * Commit link of a submission ('-' when unknown).
      *
      * @param \stdClass $submission
+     * @param \moodle_url|null $viewerurl Viewer URL (teachers), null to link to GitHub
      * @return string
      */
-    public static function commit_link(\stdClass $submission): string {
+    public static function commit_link(\stdClass $submission, ?\moodle_url $viewerurl = null): string {
         if (empty($submission->commitsha)) {
             return '-';
         }
-        $url = github_links::commit($submission->repositoryowner, $submission->repositoryname, $submission->commitsha);
-        return github_links::link($url, substr($submission->commitsha, 0, 7), ['class' => 'text-monospace font-monospace']);
+        return self::link(substr($submission->commitsha, 0, 7),
+            github_links::commit($submission->repositoryowner, $submission->repositoryname, $submission->commitsha),
+            $viewerurl ? new \moodle_url($viewerurl, ['tab' => 'history']) : null,
+            ['class' => 'text-monospace font-monospace']);
     }
 
     /**
@@ -128,21 +179,33 @@ class ui {
      *
      * @param \stdClass $instance Activity record
      * @param \stdClass $submission
+     * @param \moodle_url|null $viewerurl Viewer URL (teachers), null to link to GitHub (the student's own view)
      * @return string
      */
-    public static function submission_details(\stdClass $instance, \stdClass $submission): string {
+    public static function submission_details(\stdClass $instance, \stdClass $submission,
+            ?\moodle_url $viewerurl = null): string {
         $table = new \html_table();
         $table->attributes['class'] = 'generaltable githubsubmission-details';
         $table->data = [
             [get_string('submissionstatus', 'githubsubmission'), self::status_badges($instance, $submission)],
-            [get_string('repository', 'githubsubmission'), self::repository_link($submission)],
-            [get_string('branch', 'githubsubmission'), self::branch_link($submission)],
-            [get_string('commitsha', 'githubsubmission'), self::commit_link($submission)],
+            [get_string('repository', 'githubsubmission'), self::repository_link($submission, $viewerurl)],
+            [get_string('branch', 'githubsubmission'), self::branch_link($submission, $viewerurl)],
+            [get_string('commitsha', 'githubsubmission'), self::commit_link($submission, $viewerurl)],
             [get_string('submissiondate', 'githubsubmission'), userdate($submission->timesubmitted)],
         ];
         if ((int)$submission->timemodified > (int)$submission->timesubmitted) {
             $table->data[] = [get_string('lastmodified', 'githubsubmission'), userdate($submission->timemodified)];
         }
         return html_writer::table($table);
+    }
+
+    /**
+     * Explanation of which account each kind of link uses (shown to teachers).
+     *
+     * @return string
+     */
+    public static function access_note(): string {
+        return html_writer::tag('p', get_string('githubaccessnote', 'githubsubmission'),
+            ['class' => 'text-muted small githubsubmission-accessnote']);
     }
 }

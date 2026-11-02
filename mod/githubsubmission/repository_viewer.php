@@ -70,8 +70,34 @@ if (!$api) {
 }
 
 $browser = new repository_browser($api, $submission, $baseurl, $ref);
+$accesserror = $browser->check_access();
+if ($accesserror === 'error:clone:tokenrejected') {
+    // The validation cache said the token was fine: re-check now (refreshes or discards it) and retry once.
+    $token = token_manager::get_valid_token($userid, true);
+    if ($token) {
+        $browser = new repository_browser(new \local_githubauth\github_api($token->accesstoken), $submission, $baseurl, $ref);
+        $accesserror = $browser->check_access();
+    }
+}
 
-echo html_writer::div(ui::submission_details($instance, $submission), 'githubsubmission-viewer-header');
+echo html_writer::div(ui::submission_details($instance, $submission, $baseurl), 'githubsubmission-viewer-header');
+
+if ($accesserror !== null) {
+    $message = $accesserror === 'error:clone:tokenrejected'
+        ? get_string('error:studentneedsrelink', 'githubsubmission', s(fullname($student)))
+        : get_string($accesserror, 'githubsubmission');
+    echo $OUTPUT->notification($message, 'error');
+    echo ui::access_note();
+    echo $OUTPUT->single_button($gradingurl, get_string('back'), 'get');
+    echo $OUTPUT->footer();
+    exit;
+}
+
+if ($browser->is_private()) {
+    echo html_writer::div(ui::badge(get_string('private', 'githubsubmission'), 'info') . ' ' . ui::access_note(),
+        'githubsubmission-private');
+}
+
 echo $browser->render_ref_selector($tab);
 
 echo $OUTPUT->tabtree([

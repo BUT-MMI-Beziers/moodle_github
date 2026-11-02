@@ -19,6 +19,10 @@ for comp, (d, names) in plugins.items():
         for m in re.finditer(r"moodle_exception\(\s*(?:\$e->errorcode|'([^']+)')\s*,\s*'([^']+)'", src):
             if m.group(1) and m.group(2) in names:
                 used.add(m.group(1))
+        # Error codes returned by helpers and thrown later as moodle_exception.
+        if f.startswith(os.path.join(root, d)):
+            for m in re.finditer(r"'(error:[a-z:]+)'", src):
+                used.add(m.group(1))
         # Strings referenced by convention (help buttons, privacy metadata, capabilities).
         for m in re.finditer(r"addHelpButton\(\s*'[^']+'\s*,\s*'([^']+)'\s*,\s*'([^']+)'", src):
             if m.group(2) in names:

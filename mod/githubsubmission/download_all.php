@@ -73,7 +73,7 @@ foreach ($submissions as $userid => $submission) {
 
     $token = token_manager::get_valid_token((int)$userid);
     if (!$token) {
-        $report[] = $line . 'FAILED (GitHub account not linked)';
+        $report[] = $line . 'FAILED: ' . get_string('githubunlinked', 'githubsubmission');
         continue;
     }
     try {
@@ -81,7 +81,8 @@ foreach ($submissions as $userid => $submission) {
         $report[] = $line . ($pinned ? 'OK' : 'OK (branch head: submitted commit not found)');
         $succeeded++;
     } catch (moodle_exception $e) {
-        $report[] = $line . 'FAILED (clone error)';
+        $reason = $e->module === 'mod_githubsubmission' ? get_string($e->errorcode, 'githubsubmission') : $e->getMessage();
+        $report[] = $line . 'FAILED: ' . $reason;
     }
 }
 

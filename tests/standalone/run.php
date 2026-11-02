@@ -171,9 +171,10 @@ check(is_array($repos) && count($repos) === 101 && $repos[100]->full_name === 'o
 check(curl::$queue === [], 'no extra page requested');
 curl::$queue[] = ['GET', '/contents/src/a%20b.php?ref=feature%2Fx', 200, '{"type":"file"}'];
 check((new github_api('t'))->get_contents('o', 'r', '/src/a b.php/', 'feature/x')->type === 'file', 'contents path + ref encoding');
-check(github_api::get_authorization_url('abc') === 'https://github.com/login/oauth/authorize?client_id=Iv1.test&redirect_uri=https%3A%2F%2Fmoodle.test%2Flocal%2Fgithubauth%2Fcallback.php&state=abc&scope=repo', 'oauth URL without slug');
+check(github_api::get_oauth_authorize_url('abc') === 'https://github.com/login/oauth/authorize?client_id=Iv1.test&redirect_uri=https%3A%2F%2Fmoodle.test%2Flocal%2Fgithubauth%2Fcallback.php&state=abc&scope=repo', 'oauth URL without slug (legacy OAuth App)');
+check(github_api::get_installation_url() === null, 'no installation page without slug');
 $CONFIG['local_githubauth']['appslug'] = 'my-app';
-check(github_api::get_authorization_url('abc') === 'https://github.com/apps/my-app/installations/new?state=abc', 'install URL with slug');
+check(github_api::get_installation_url() === 'https://github.com/apps/my-app/installations/new', 'installation page with slug');
 check(strpos(github_api::get_oauth_authorize_url('abc'), 'scope=') === false, 'no scope for GitHub Apps');
 curl::$queue[] = ['GET', '/user/installations?per_page=100&page=1', 200, json(['total_count' => 2, 'installations' => [['id' => 7], ['id' => 42]]])];
 check((new github_api('t'))->has_installation(42), 'installation owned by the user');
@@ -181,6 +182,10 @@ curl::$queue[] = ['GET', '/user/installations?per_page=100&page=1', 200, json(['
 check(!(new github_api('t'))->has_installation(999), 'forged installation id rejected');
 curl::$queue[] = ['GET', '/user/installations', 403, '{}'];
 check(!(new github_api('t'))->has_installation(7), 'installations unavailable (OAuth App): not trusted');
+curl::$queue[] = ['GET', '/user/installations', 200, json(['total_count' => 0, 'installations' => []])];
+check((new github_api('t'))->get_installations() === [], 'no installation: empty list (callback sends the user to install)');
+curl::$queue[] = ['GET', '/user/installations', 0, '', 'timeout'];
+check((new github_api('t'))->get_installations() === false, 'installations unknown: false (no redirect)');
 $CONFIG['local_githubauth']['appslug'] = '';
 
 section('token_manager');
@@ -345,7 +350,23 @@ class test_archiver extends \mod_githubsubmission\local\repository_archiver {
 $a = new test_archiver();
 check($a->is_available(), 'git available');
 $env = $a->env_for('ghu_SECRET');
-check($env['GIT_CONFIG_COUNT'] === '1' && strpos(base64_decode(substr($env['GIT_CONFIG_VALUE_0'], 21)), 'ghu_SECRET') !== false, 'token passed through env');
+check($env['GITHUBSUBMISSION_GIT_TOKEN'] === 'ghu_SECRET' && !isset($env['GIT_ASKPASS']), 'token passed through env, no askpass');
+check(strpos(implode(' ', \mod_githubsubmission\local\repository_archiver::SAFE_OPTIONS), 'ghu_') === false, 'token never in git arguments');
+// Credential helper, as git runs it: "<helper> get" through the shell.
+$helper = substr(\mod_githubsubmission\local\repository_archiver::CREDENTIAL_HELPER, 1);
+$out = shell_exec('GITHUBSUBMISSION_GIT_TOKEN=ghu_SECRET sh -c ' . escapeshellarg($helper . ' get'));
+check($out === "username=x-access-token\npassword=ghu_SECRET\n", 'credential helper answers get with x-access-token');
+$out = shell_exec('GITHUBSUBMISSION_GIT_TOKEN=ghu_SECRET sh -c ' . escapeshellarg($helper . ' store'));
+check($out === null || $out === '', 'credential helper ignores store/erase');
+foreach ([
+    "remote: Invalid username or token.\nfatal: Authentication failed for 'https://github.com/o/r.git/'" => 'error:clone:tokenrejected',
+    "fatal: could not read Password for 'https://x@github.com': No such device or address" => 'error:clone:tokenrejected',
+    "remote: Repository not found.\nfatal: repository 'https://github.com/o/r.git/' not found" => 'error:clone:notaccessible',
+    "warning: Could not find remote branch feat to clone.\nfatal: Remote branch feat not found in upstream origin" => 'error:clone:branchgone',
+    'fatal: unable to access: Could not resolve host' => 'error:clonefailed',
+] as $output => $expected) {
+    check(\mod_githubsubmission\local\repository_archiver::classify_failure($output) === $expected, "classify: $expected");
+}
 $tmp = sys_get_temp_dir() . '/ghs_test_' . getmypid();
 @mkdir($tmp);
 if (in_array('--network', $argv)) {
@@ -366,7 +387,18 @@ if (in_array('--network', $argv)) {
     check($a->clone_submission($sub, 'unused', "$tmp/missing") === false, 'unknown commit: falls back to branch head');
     $sub->branch = 'does-not-exist-xyz';
     try { $a->clone_submission($sub, 'unused', "$tmp/nobranch"); check(false, 'missing branch throws'); }
-    catch (moodle_exception $e) { check($e->errorcode === 'error:clonefailed', 'missing branch throws clonefailed'); }
+    catch (moodle_exception $e) { check($e->errorcode === 'error:clone:branchgone', 'missing branch: branchgone'); }
+    // Private (here: nonexistent) repository with a bogus token: GitHub answers 401, the helper
+    // supplies the credentials, git fails fast instead of waiting for a password prompt.
+    $a->useauth = true;
+    $start = time();
+    $priv = (object)['repositoryowner' => 'zz-no-such-user-8812', 'repositoryname' => 'zz-private', 'branch' => 'main', 'commitsha' => null];
+    try { $a->clone_submission($priv, 'ghu_bogus', "$tmp/private"); check(false, 'private repo with bogus token throws'); }
+    catch (moodle_exception $e) {
+        check(in_array($e->errorcode, ['error:clone:tokenrejected', 'error:clone:notaccessible'], true), 'private repo: explicit reason (' . $e->errorcode . ')');
+    }
+    check(time() - $start < 60, 'no hang on credentials');
+    $a->useauth = false;
     $a->useauth = true;
     $sub->branch = 'master';
     // Inconclusive behind a proxy that injects its own GitHub credentials.

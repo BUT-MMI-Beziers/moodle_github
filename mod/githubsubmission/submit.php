@@ -72,6 +72,7 @@ $mform = new submit_form(null, [
     'api' => $api,
     'repositories' => $repositories,
     'submission' => $submission,
+    'installurl' => \local_githubauth\github_api::get_installation_url(),
 ]);
 
 if ($mform->is_cancelled()) {
@@ -89,8 +90,9 @@ echo $OUTPUT->heading(get_string('submitrepository', 'githubsubmission'));
 if ($repos === false) {
     echo $OUTPUT->notification(get_string('error:cannotlistrepositories', 'githubsubmission'), 'error');
 } else if (empty($repositories)) {
-    $linkurl = new moodle_url('/local/githubauth/link.php');
-    echo $OUTPUT->notification(get_string('norepositorieshelp', 'githubsubmission', $linkurl->out()), 'warning');
+    $installurl = \local_githubauth\github_api::get_installation_url();
+    $helpurl = $installurl !== null ? s($installurl) : (new moodle_url('/local/githubauth/link.php'))->out();
+    echo $OUTPUT->notification(get_string('norepositorieshelp', 'githubsubmission', $helpurl), 'warning');
 }
 
 if (!empty($instance->duedate) && time() > $instance->duedate) {
