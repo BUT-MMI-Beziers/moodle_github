@@ -97,6 +97,13 @@ if ($code !== '' && oauth_session::consume_state($state)) {
 
     oauth_session::clear();
     if ($success) {
+        $installurl = github_api::get_installation_url();
+        if ($installurl !== null && $api->get_installations() === []) {
+            // Linked, but the GitHub App is installed nowhere: the token cannot reach any private
+            // repository yet. Send the user to the installation page; the return URL is kept for the
+            // installation callback (and the token already works once the app is installed).
+            redirect($installurl);
+        }
         redirect(oauth_session::pop_return_url(), get_string('linksuccess', 'local_githubauth'), null,
             \core\output\notification::NOTIFY_SUCCESS);
     }

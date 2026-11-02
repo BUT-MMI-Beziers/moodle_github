@@ -35,31 +35,28 @@ $string['clientid_desc'] = 'Saisissez l\'ID client de votre application GitHub';
 $string['clientsecret'] = 'Secret client de l\'application GitHub';
 $string['clientsecret_desc'] = 'Saisissez le secret client de votre application GitHub';
 $string['githubappsetup'] = 'Configuration de l\'application GitHub';
-$string['githubappsetup_desc'] = 'Pour utiliser ce plugin, vous devez créer une application GitHub. <a href="https://github.com/settings/apps/new" target="_blank">Créer une application GitHub ici</a>.<br>
-<strong>URL de redirection d\'autorisation :</strong> {$a}<br>
-<strong>Permissions requises :</strong> Contenu du dépôt (lecture), Email utilisateur (lecture)<br>
-Après avoir créé l\'application, saisissez le Slug de l\'application (depuis l\'URL de l\'application), l\'ID client et le Secret client ci-dessous.';
+$string['githubappsetup_desc'] = 'Créez une application GitHub (<a href="https://github.com/settings/apps/new" target="_blank">github.com/settings/apps/new</a>) avec :<ul><li><strong>Callback URL :</strong> {$a}</li><li><strong>Request user authorization (OAuth) during installation :</strong> cochée</li><li><strong>Repository permissions :</strong> Contents : Read-only (Metadata : Read-only est ajouté automatiquement)</li><li><strong>Where can this GitHub App be installed? :</strong> Any account</li></ul>Saisissez ensuite ci-dessous le slug de l\'application (dans son URL), le Client ID et un client secret. Le token d\'un étudiant n\'atteint que les dépôts couverts par son installation de l\'application : l\'étudiant les choisit à l\'installation et peut les modifier ensuite.';
 
 // Account linking
-$string['linkaccount'] = 'Installer l\'application GitHub';
+$string['linkaccount'] = 'Lier le compte GitHub';
 $string['unlinkaccount'] = 'Déconnecter le compte GitHub';
-$string['accountlinked'] = 'L\'application GitHub est installée et connectée à votre compte';
-$string['accountnotlinked'] = 'L\'application GitHub n\'est pas installée';
+$string['accountlinked'] = 'Votre compte GitHub est lié';
+$string['accountnotlinked'] = 'Votre compte GitHub n\'est pas lié';
 $string['githubusername'] = 'Nom d\'utilisateur GitHub';
-$string['linkgithub'] = 'Installez l\'application GitHub pour accorder l\'accès à vos dépôts. Vous pouvez personnaliser les dépôts à partager lors de l\'installation.';
+$string['linkgithub'] = 'Liez votre compte GitHub pour rendre des dépôts et permettre à vos enseignants de les consulter. Pour les dépôts privés, l\'application GitHub doit aussi y avoir accès : vous choisissez lesquels sur GitHub.';
 $string['linkedas'] = 'Connecté en tant que : {$a}';
-$string['linksuccess'] = 'Application GitHub installée et liée avec succès';
-$string['linkerror'] = 'Erreur lors de l\'installation de l\'application GitHub';
+$string['linksuccess'] = 'Compte GitHub lié';
+$string['linkerror'] = 'Le compte GitHub n\'a pas pu être lié';
 $string['unlinksuccess'] = 'Votre compte GitHub a été déconnecté de Moodle';
 
 // User preferences page
-$string['linkgithubaccount'] = 'Installer l\'application GitHub';
-$string['managegithubaccount'] = 'Gérer l\'application GitHub';
+$string['linkgithubaccount'] = 'Lier le compte GitHub';
+$string['managegithubaccount'] = 'Compte GitHub';
 $string['githubaccountlinked'] = 'Application GitHub (installée)';
 
 // GitHub profile display
 $string['viewongithub'] = 'Voir sur GitHub';
-$string['configureapp'] = 'Configurer l\'application';
+$string['configureapp'] = 'Accès aux dépôts';
 $string['publicrepos'] = '{$a} dépôts publics';
 
 // Errors
@@ -89,3 +86,6 @@ $string['privacy:metadata:tokens:timecreated'] = 'La date à laquelle le compte 
 $string['privacy:metadata:tokens:timemodified'] = 'La date de dernière mise à jour de l\'autorisation.';
 $string['privacy:metadata:github'] = 'Le plugin appelle l\'API GitHub pour le compte de l\'utilisateur afin de lister et lire ses dépôts.';
 $string['privacy:metadata:github:accesstoken'] = 'Le jeton d\'accès est envoyé à GitHub pour authentifier chaque requête.';
+$string['appnotinstalled'] = 'L\'application GitHub n\'est pas encore installée sur votre compte : Moodle ne voit pas vos dépôts privés. Installez-la et choisissez les dépôts que vous voulez rendre.';
+$string['installapp'] = 'Installer l\'application GitHub';
+$string['repositoryaccesshelp'] = 'Un dépôt manque ou est privé ? <a href="{$a}" target="_blank" rel="noopener noreferrer">Choisissez les dépôts accessibles à l\'application GitHub</a>.';

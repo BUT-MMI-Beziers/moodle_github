@@ -65,10 +65,12 @@ if ($returnurl !== '') {
         // Already linked: nothing to do here, go back to where the user came from.
         redirect(new moodle_url($returnurl));
     }
-    // Coming from an activity: skip this page and go straight to GitHub.
+    // Coming from an activity: skip this page and go straight to GitHub. The OAuth authorisation
+    // always redirects back (the installation page does not when the app is already installed);
+    // the callback sends the user to the installation page if the app is installed nowhere.
     oauth_session::clear();
     oauth_session::set_return_url($returnurl);
-    redirect(github_api::get_authorization_url(oauth_session::new_state()));
+    redirect(github_api::get_oauth_authorize_url(oauth_session::new_state()));
 }
 
 echo $OUTPUT->header();
@@ -78,7 +80,8 @@ if ($hadtoken && !$token) {
 }
 
 if ($token) {
-    $githubuser = (new github_api($token->accesstoken))->get_user();
+    $api = new github_api($token->accesstoken);
+    $githubuser = $api->get_user();
     $login = ($githubuser && !empty($githubuser->login)) ? (string)$githubuser->login : (string)$token->githubusername;
     $profileurl = github_api::is_valid_owner($login) ? github_api::WEB_BASE . '/' . rawurlencode($login) : null;
 
@@ -137,12 +140,26 @@ if ($token) {
     echo html_writer::end_div();
 
     echo $OUTPUT->notification(get_string('accountlinked', 'local_githubauth'), 'success');
+
+    // Private repositories are only reachable through an installation of the app covering them.
+    $installurl = github_api::get_installation_url();
+    if ($installurl !== null) {
+        $installations = $api->get_installations();
+        if ($installations === []) {
+            echo $OUTPUT->notification(get_string('appnotinstalled', 'local_githubauth'), 'warning');
+            echo html_writer::link($installurl, get_string('installapp', 'local_githubauth'),
+                ['class' => 'btn btn-primary', 'target' => '_blank', 'rel' => 'noopener noreferrer']);
+        } else if (is_array($installations)) {
+            echo html_writer::tag('p', get_string('repositoryaccesshelp', 'local_githubauth', $installurl),
+                ['class' => 'text-muted']);
+        }
+    }
 } else {
     echo html_writer::tag('p', get_string('accountnotlinked', 'local_githubauth'));
     echo html_writer::tag('p', get_string('linkgithub', 'local_githubauth'));
 
     oauth_session::clear();
-    $authurl = github_api::get_authorization_url(oauth_session::new_state());
+    $authurl = github_api::get_oauth_authorize_url(oauth_session::new_state());
     echo $OUTPUT->single_button(new moodle_url($authurl), get_string('linkaccount', 'local_githubauth'), 'get');
 }
 

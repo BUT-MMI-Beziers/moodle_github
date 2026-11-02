@@ -35,31 +35,28 @@ $string['clientid_desc'] = 'Enter your GitHub App Client ID';
 $string['clientsecret'] = 'GitHub App Client Secret';
 $string['clientsecret_desc'] = 'Enter your GitHub App Client Secret';
 $string['githubappsetup'] = 'GitHub App Setup';
-$string['githubappsetup_desc'] = 'To use this plugin, you need to create a GitHub App. <a href="https://github.com/settings/apps/new" target="_blank">Create a GitHub App here</a>.<br>
-<strong>Authorization callback URL:</strong> {$a}<br>
-<strong>Required permissions:</strong> Repository contents (read), User email (read)<br>
-After creating the app, enter the App Slug (from the app URL), Client ID, and Client Secret below.';
+$string['githubappsetup_desc'] = 'Create a GitHub App (<a href="https://github.com/settings/apps/new" target="_blank">github.com/settings/apps/new</a>) with:<ul><li><strong>Callback URL:</strong> {$a}</li><li><strong>Request user authorization (OAuth) during installation:</strong> checked</li><li><strong>Repository permissions:</strong> Contents: Read-only (Metadata: Read-only is added automatically)</li><li><strong>Where can this GitHub App be installed?</strong> Any account</li></ul>Then enter the app slug (from the app URL), the Client ID and a client secret below. A student\'s token only reaches the repositories covered by their installation of the app: students choose them when they install the app, and can change them later.';
 
 // Account linking
-$string['linkaccount'] = 'Install GitHub App';
+$string['linkaccount'] = 'Link GitHub account';
 $string['unlinkaccount'] = 'Disconnect GitHub account';
-$string['accountlinked'] = 'GitHub App is installed and connected to your account';
-$string['accountnotlinked'] = 'GitHub App is not installed';
+$string['accountlinked'] = 'Your GitHub account is linked';
+$string['accountnotlinked'] = 'Your GitHub account is not linked';
 $string['githubusername'] = 'GitHub Username';
-$string['linkgithub'] = 'Install the GitHub App to grant access to your repositories. You can customize which repositories to share during installation.';
+$string['linkgithub'] = 'Link your GitHub account so that you can submit repositories and your teachers can review them. For private repositories, the GitHub App must also have access to them: you choose which repositories on GitHub.';
 $string['linkedas'] = 'Connected as: {$a}';
-$string['linksuccess'] = 'GitHub App installed and linked successfully';
-$string['linkerror'] = 'Error installing GitHub App';
+$string['linksuccess'] = 'GitHub account linked';
+$string['linkerror'] = 'The GitHub account could not be linked';
 $string['unlinksuccess'] = 'Your GitHub account has been disconnected from Moodle';
 
 // User preferences page
-$string['linkgithubaccount'] = 'Install GitHub App';
-$string['managegithubaccount'] = 'Manage GitHub App';
+$string['linkgithubaccount'] = 'Link GitHub account';
+$string['managegithubaccount'] = 'GitHub account';
 $string['githubaccountlinked'] = 'GitHub App (installed)';
 
 // GitHub profile display
 $string['viewongithub'] = 'View on GitHub';
-$string['configureapp'] = 'Configure App';
+$string['configureapp'] = 'Repository access';
 $string['publicrepos'] = '{$a} public repositories';
 
 // Errors
@@ -89,3 +86,6 @@ $string['privacy:metadata:tokens:timecreated'] = 'The time the account was linke
 $string['privacy:metadata:tokens:timemodified'] = 'The time the authorisation was last updated.';
 $string['privacy:metadata:github'] = 'The plugin calls the GitHub API on behalf of the user to list and read their repositories.';
 $string['privacy:metadata:github:accesstoken'] = 'The access token is sent to GitHub to authenticate each request.';
+$string['appnotinstalled'] = 'The GitHub App is not installed on your account yet: Moodle cannot see your private repositories. Install it and choose the repositories you want to submit.';
+$string['installapp'] = 'Install the GitHub App';
+$string['repositoryaccesshelp'] = 'A repository is missing or private? <a href="{$a}" target="_blank" rel="noopener noreferrer">Choose the repositories the GitHub App can access</a>.';

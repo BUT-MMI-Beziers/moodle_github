@@ -125,18 +125,16 @@ class github_api {
     }
 
     /**
-     * Entry point URL: GitHub App installation page if a slug is configured, OAuth flow otherwise.
+     * Page where a user installs the GitHub App or changes the repositories it can access.
      *
-     * @param string $state CSRF protection state
-     * @return string
+     * A GitHub App user token only reaches repositories that both the user and the app
+     * installation can access, so private repositories need an installation covering them.
+     *
+     * @return string|null Null for a legacy OAuth App (no app slug configured)
      */
-    public static function get_authorization_url(string $state): string {
+    public static function get_installation_url(): ?string {
         $appslug = trim((string)get_config('local_githubauth', 'appslug'));
-        if ($appslug !== '') {
-            return self::WEB_BASE . '/apps/' . rawurlencode($appslug) . '/installations/new?' .
-                http_build_query(['state' => $state], '', '&');
-        }
-        return self::get_oauth_authorize_url($state);
+        return $appslug === '' ? null : self::WEB_BASE . '/apps/' . rawurlencode($appslug) . '/installations/new';
     }
 
     /**
@@ -311,14 +309,22 @@ class github_api {
     }
 
     /**
+     * GitHub App installations accessible to the authenticated user.
+     *
+     * @return array|false
+     */
+    public function get_installations() {
+        return $this->request_paginated('/user/installations', [], 'installations');
+    }
+
+    /**
      * Whether a GitHub App installation is accessible to the authenticated user.
      *
      * @param int $installationid
      * @return bool
      */
     public function has_installation(int $installationid): bool {
-        $installations = $this->request_paginated('/user/installations', [], 'installations');
-        foreach ((array)$installations as $installation) {
+        foreach ((array)$this->get_installations() as $installation) {
             if (isset($installation->id) && (int)$installation->id === $installationid) {
                 return true;
             }
