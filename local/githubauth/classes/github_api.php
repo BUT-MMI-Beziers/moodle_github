@@ -92,8 +92,50 @@ class github_api {
      * @return bool
      */
     public static function is_configured(): bool {
-        return !empty(get_config('local_githubauth', 'clientid'))
-            && !empty(get_config('local_githubauth', 'clientsecret'));
+        return self::client_id() !== '' && self::client_secret() !== '';
+    }
+
+    /**
+     * Configured Client ID of the GitHub App.
+     *
+     * @return string
+     */
+    protected static function client_id(): string {
+        return trim((string)get_config('local_githubauth', 'clientid'));
+    }
+
+    /**
+     * Configured client secret of the GitHub App.
+     *
+     * @return string
+     */
+    protected static function client_secret(): string {
+        return trim((string)get_config('local_githubauth', 'clientsecret'));
+    }
+
+    /**
+     * Detect values that cannot be a GitHub Client ID.
+     *
+     * GitHub answers a 404 page to an authorisation request with an unknown Client ID, which
+     * gives no hint to the user: the settings page refuses the usual mistakes instead (a client
+     * secret or a token pasted in the Client ID field). Unknown formats are accepted, so that a
+     * new Client ID format from GitHub does not lock administrators out.
+     *
+     * @param string $clientid Value to check
+     * @return string|null Identifier of the error string (local_githubauth), null if acceptable
+     */
+    public static function client_id_problem(string $clientid): ?string {
+        $clientid = trim($clientid);
+        if ($clientid === '') {
+            return null;
+        }
+        if (preg_match('/^[0-9a-f]{40}$/i', $clientid) || preg_match('/^(gh[pousr]_|github_pat_|-----BEGIN)/', $clientid)) {
+            return 'error:clientidlookslikesecret';
+        }
+        if (!preg_match('/^[A-Za-z0-9._-]{1,100}$/', $clientid)) {
+            return 'error:clientidinvalid';
+        }
+        return null;
     }
 
     /**
@@ -113,7 +155,7 @@ class github_api {
      */
     public static function get_oauth_authorize_url(string $state): string {
         $params = [
-            'client_id' => get_config('local_githubauth', 'clientid'),
+            'client_id' => self::client_id(),
             'redirect_uri' => self::get_callback_url()->out(false),
             'state' => $state,
         ];
@@ -177,8 +219,8 @@ class github_api {
      * @return bool True if GitHub confirmed the revocation
      */
     public static function revoke_token(string $accesstoken): bool {
-        $clientid = (string)get_config('local_githubauth', 'clientid');
-        $clientsecret = (string)get_config('local_githubauth', 'clientsecret');
+        $clientid = self::client_id();
+        $clientsecret = self::client_secret();
         if ($clientid === '' || $clientsecret === '' || $accesstoken === '') {
             return false;
         }
@@ -207,8 +249,8 @@ class github_api {
      */
     private static function oauth_token_request(array $params, ?string &$errorcode = null) {
         $errorcode = null;
-        $params['client_id'] = get_config('local_githubauth', 'clientid');
-        $params['client_secret'] = get_config('local_githubauth', 'clientsecret');
+        $params['client_id'] = self::client_id();
+        $params['client_secret'] = self::client_secret();
 
         $curl = self::new_curl(['Accept: application/json']);
         $response = $curl->post(self::OAUTH_BASE . '/access_token', $params, self::curl_options());

@@ -31,7 +31,7 @@ $string['settings'] = 'GitHub App Settings';
 $string['appslug'] = 'GitHub App Slug';
 $string['appslug_desc'] = 'Enter your GitHub App slug (the URL-friendly name of your app). This allows users to customize repository selection during installation. Leave empty to use legacy OAuth flow.';
 $string['clientid'] = 'GitHub App Client ID';
-$string['clientid_desc'] = 'Enter your GitHub App Client ID';
+$string['clientid_desc'] = 'Shown at the top of the GitHub App settings page (General, About section): 20 characters starting with "Iv", for example Iv23li… It is neither the App ID (a number) nor a client secret.';
 $string['clientsecret'] = 'GitHub App Client Secret';
 $string['clientsecret_desc'] = 'Enter your GitHub App Client Secret';
 $string['githubappsetup'] = 'GitHub App Setup';
@@ -61,6 +61,8 @@ $string['publicrepos'] = '{$a} public repositories';
 
 // Errors
 $string['error:noclientid'] = 'GitHub App Client ID not configured';
+$string['error:clientidinvalid'] = 'A GitHub Client ID only contains letters, digits, dots, dashes and underscores.';
+$string['error:clientidlookslikesecret'] = 'This looks like a client secret or a token, not a Client ID. The Client ID is shown at the top of the GitHub App settings page (General, About section): 20 characters starting with "Iv".';
 $string['error:noclientsecret'] = 'GitHub App Client Secret not configured';
 $string['error:oauth'] = 'OAuth authentication failed';
 $string['error:apiconnection'] = 'Could not connect to GitHub API';

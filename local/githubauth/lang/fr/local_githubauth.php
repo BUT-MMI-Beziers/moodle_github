@@ -31,7 +31,7 @@ $string['settings'] = 'Paramètres de l\'application GitHub';
 $string['appslug'] = 'Slug de l\'application GitHub';
 $string['appslug_desc'] = 'Saisissez le slug de votre application GitHub (le nom compatible URL de votre application). Cela permet aux utilisateurs de personnaliser la sélection des dépôts lors de l\'installation. Laissez vide pour utiliser le flux OAuth hérité.';
 $string['clientid'] = 'ID client de l\'application GitHub';
-$string['clientid_desc'] = 'Saisissez l\'ID client de votre application GitHub';
+$string['clientid_desc'] = 'Affiché en haut de la page de réglages de l\'application GitHub (General, section About) : 20 caractères commençant par « Iv », par exemple Iv23li… Ce n\'est ni l\'App ID (un nombre) ni un secret client.';
 $string['clientsecret'] = 'Secret client de l\'application GitHub';
 $string['clientsecret_desc'] = 'Saisissez le secret client de votre application GitHub';
 $string['githubappsetup'] = 'Configuration de l\'application GitHub';
@@ -61,6 +61,8 @@ $string['publicrepos'] = '{$a} dépôts publics';
 
 // Errors
 $string['error:noclientid'] = 'ID client de l\'application GitHub non configuré';
+$string['error:clientidinvalid'] = 'Un ID client GitHub ne contient que des lettres, des chiffres, des points, des tirets et des tirets bas.';
+$string['error:clientidlookslikesecret'] = 'Cette valeur ressemble à un secret client ou à un jeton, pas à un ID client. L\'ID client est affiché en haut de la page de réglages de l\'application GitHub (General, section About) : 20 caractères commençant par « Iv ».';
 $string['error:noclientsecret'] = 'Secret client de l\'application GitHub non configuré';
 $string['error:oauth'] = 'Échec de l\'authentification OAuth';
 $string['error:apiconnection'] = 'Impossible de se connecter à l\'API GitHub';

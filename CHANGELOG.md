@@ -20,6 +20,8 @@ Audit and refactoring, see [docs/AUDIT.md](docs/AUDIT.md) for the full report.
 - Capability checks added to the account linking pages; repository downloads require a sesskey.
 
 ### Fixed
+- A client secret or a token pasted in the Client ID setting is now refused with an explanation, instead of
+  sending users to a GitHub 404 page when they link their account. Client ID and secret are trimmed.
 - Course backup, import and copy crashed on courses containing the activity (backup code was missing).
 - Tokens were deleted on GitHub rate limits and network errors; a token is now discarded only when
   GitHub rejects both the token and its refresh token. Concurrent refreshes are serialised.

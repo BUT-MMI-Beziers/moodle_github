@@ -148,6 +148,15 @@ foreach (['', '-x', '--upload-pack=evil', 'a..b', 'a b', 'a~1', 'x^', 'a:b', 'x?
     check(!github_api::is_valid_branch_name($b), 'invalid branch ' . json($b));
 }
 check(github_api::is_valid_sha(str_repeat('a', 40)) && !github_api::is_valid_sha('abc') && !github_api::is_valid_sha(str_repeat('g', 40)), 'sha');
+foreach (['', 'Iv1.0123456789abcdef', 'Iv23liAbCdEfGh012345', 'Ov23liAbCdEfGh012345', '0123456789abcdef0123', " Iv23liAbCdEfGh012345\n"] as $id) {
+    check(github_api::client_id_problem($id) === null, 'accepted client id ' . json($id));
+}
+foreach ([str_repeat('a1', 20), 'ghp_' . str_repeat('x', 36), 'github_pat_11ABC', '-----BEGIN RSA PRIVATE KEY-----'] as $id) {
+    check(github_api::client_id_problem($id) === 'error:clientidlookslikesecret', 'secret-shaped client id ' . json(substr($id, 0, 12)));
+}
+foreach (['Iv23 liAbCdEf', 'Iv23li<x>', 'https://github.com/apps/x'] as $id) {
+    check(github_api::client_id_problem($id) === 'error:clientidinvalid', 'invalid client id ' . json($id));
+}
 check(github_api::encode_path('src/a b/c?#.php') === 'src/a%20b/c%3F%23.php', 'encode_path per segment');
 check(github_api::repo_endpoint('o', 'r/../x') === '/repos/o/r%2F..%2Fx', 'repo_endpoint encodes');
 

@@ -45,7 +45,7 @@ if ($hassiteconfig) {
     ));
 
     // Client ID
-    $settings->add(new admin_setting_configtext(
+    $settings->add(new \local_githubauth\admin\setting_clientid(
         'local_githubauth/clientid',
         get_string('clientid', 'local_githubauth'),
         get_string('clientid_desc', 'local_githubauth'),

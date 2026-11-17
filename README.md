@@ -71,7 +71,7 @@ cp -r mod/githubsubmission /path/to/moodle/mod/
 
 6. Après la création :
    - Notez le **slug** (dernière partie de l'URL de l'application, `github.com/apps/<slug>`)
-   - Notez le **Client ID**
+   - Notez le **Client ID** (en haut de la page, section *About* : 20 caractères commençant par `Iv`, à ne confondre ni avec l'*App ID*, un nombre, ni avec le secret)
    - Générez un **Client Secret** et notez-le
 
 ### 2. Configurer le plugin dans Moodle
