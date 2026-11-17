@@ -195,7 +195,33 @@ curl::$queue[] = ['GET', '/user/installations', 200, json(['total_count' => 0, '
 check((new github_api('t'))->get_installations() === [], 'no installation: empty list (callback sends the user to install)');
 curl::$queue[] = ['GET', '/user/installations', 0, '', 'timeout'];
 check((new github_api('t'))->get_installations() === false, 'installations unknown: false (no redirect)');
+
+// Configuration check (slug 'my-app', client id 'Iv1.test').
+$ids = function () { return array_map(function ($r) { return $r[1]; }, github_api::check_configuration()); };
+$app = function (array $extra = []) { return json(array_merge(['name' => 'My <App>', 'slug' => 'my-app', 'client_id' => 'Iv1.test',
+    'owner' => ['login' => 'prof'], 'permissions' => ['contents' => 'read', 'metadata' => 'read']], $extra)); };
+curl::$queue[] = ['GET', '/apps/my-app', 200, $app()];
+$res = github_api::check_configuration();
+check($res[0][0] === 'success' && $res[0][1] === 'configcheck:ok' && $res[0][2]->name === 'My &lt;App&gt;', 'config check ok (app name escaped)');
+$last = end(curl::$log);
+check($last[1] === 'https://api.github.com/apps/my-app', 'config check queries /apps/<slug>');
+curl::$queue[] = ['GET', '/apps/my-app', 404, '{"message":"Not Found"}'];
+check($ids() === ['configcheck:notfound'], 'private app or wrong slug detected');
+curl::$queue[] = ['GET', '/apps/my-app', 200, $app(['client_id' => 'Iv1.other'])];
+check($ids() === ['configcheck:clientidmismatch'], 'client id of another app detected');
+curl::$queue[] = ['GET', '/apps/my-app', 200, $app(['permissions' => ['metadata' => 'read']])];
+check($ids() === ['configcheck:nocontents'], 'missing Contents permission detected');
+curl::$queue[] = ['GET', '/apps/my-app', 0, '', 'timeout'];
+check($ids() === ['configcheck:unreachable'], 'GitHub unreachable: warning only');
+curl::$queue[] = ['GET', '/apps/my-app', 500, 'oops'];
+check($ids() === ['configcheck:unreachable'], 'GitHub error: warning only');
+$CONFIG['local_githubauth']['clientid'] = str_repeat('ab', 20);
+check($ids() === ['error:clientidlookslikesecret'], 'secret pasted as client id: no GitHub call');
+$CONFIG['local_githubauth']['clientid'] = '';
+check($ids() === ['configcheck:incomplete'], 'incomplete configuration');
+$CONFIG['local_githubauth']['clientid'] = 'Iv1.test';
 $CONFIG['local_githubauth']['appslug'] = '';
+check($ids() === ['configcheck:legacy'] && curl::$queue === [], 'legacy OAuth App: nothing to check');
 
 section('token_manager');
 reset_env();

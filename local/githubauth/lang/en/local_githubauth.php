@@ -34,6 +34,14 @@ $string['clientid'] = 'GitHub App Client ID';
 $string['clientid_desc'] = 'Shown at the top of the GitHub App settings page (General, About section): 20 characters starting with "Iv", for example Iv23li… It is neither the App ID (a number) nor a client secret.';
 $string['clientsecret'] = 'GitHub App Client Secret';
 $string['clientsecret_desc'] = 'Enter your GitHub App Client Secret';
+$string['configcheck'] = 'Configuration check';
+$string['configcheck:incomplete'] = 'Enter the Client ID and a client secret of the GitHub App.';
+$string['configcheck:legacy'] = 'No app slug: the plugin behaves as a legacy OAuth App, and the configuration cannot be checked against GitHub.';
+$string['configcheck:unreachable'] = 'The configuration could not be checked: GitHub did not answer.';
+$string['configcheck:notfound'] = 'GitHub knows no public app with the slug "{$a}". Either the slug is wrong (copy it from the public link of the app, github.com/apps/&lt;slug&gt;), or the app is private: only its owner account can install it, and students get a GitHub 404 page after linking their account. To make it public: app settings, Advanced, Make public.';
+$string['configcheck:clientidmismatch'] = 'The Client ID does not belong to the app "{$a}": copy it from the top of the app settings page.';
+$string['configcheck:nocontents'] = 'The app "{$a}" has no "Contents" repository permission: private repositories cannot be read. Set Contents to Read-only in the app permissions.';
+$string['configcheck:ok'] = 'GitHub App "{$a->name}" (owner: {$a->owner}) found: it is public and the Client ID matches.';
 $string['githubappsetup'] = 'GitHub App Setup';
 $string['githubappsetup_desc'] = 'Create a GitHub App (<a href="https://github.com/settings/apps/new" target="_blank">github.com/settings/apps/new</a>) with:<ul><li><strong>Callback URL:</strong> {$a}</li><li><strong>Request user authorization (OAuth) during installation:</strong> checked</li><li><strong>Repository permissions:</strong> Contents: Read-only (Metadata: Read-only is added automatically)</li><li><strong>Where can this GitHub App be installed?</strong> Any account</li></ul>Then enter the app slug (from the app URL), the Client ID and a client secret below. A student\'s token only reaches the repositories covered by their installation of the app: students choose them when they install the app, and can change them later.';
 

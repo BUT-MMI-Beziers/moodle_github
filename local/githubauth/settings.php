@@ -35,6 +35,13 @@ if ($hassiteconfig) {
         get_string('githubappsetup_desc', 'local_githubauth', $callbackurl->out(false))
     ));
 
+    // Saved values checked against GitHub (only when this page is displayed).
+    $settings->add(new \local_githubauth\admin\setting_configcheck(
+        'local_githubauth/configcheck',
+        get_string('configcheck', 'local_githubauth'),
+        ''
+    ));
+
     // App Slug
     $settings->add(new admin_setting_configtext(
         'local_githubauth/appslug',

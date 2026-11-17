@@ -80,7 +80,7 @@ cp -r mod/githubsubmission /path/to/moodle/mod/
 2. Entrez le **slug** de votre GitHub App (sans slug, le plugin se comporte comme une ancienne « OAuth App »)
 3. Entrez le **Client ID** de votre GitHub App
 4. Entrez le **Client Secret** de votre GitHub App
-5. Sauvegardez les paramètres
+5. Sauvegardez les paramètres : le bloc **Vérification de la configuration** en haut de la page interroge GitHub et signale une app privée (les étudiants tombent alors sur une 404 en l'installant), un slug faux ou un Client ID qui n'appartient pas à l'app
 
 ### Dépôts privés : qui accède à quoi ?
 

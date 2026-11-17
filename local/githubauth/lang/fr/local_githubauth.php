@@ -34,6 +34,14 @@ $string['clientid'] = 'ID client de l\'application GitHub';
 $string['clientid_desc'] = 'Affiché en haut de la page de réglages de l\'application GitHub (General, section About) : 20 caractères commençant par « Iv », par exemple Iv23li… Ce n\'est ni l\'App ID (un nombre) ni un secret client.';
 $string['clientsecret'] = 'Secret client de l\'application GitHub';
 $string['clientsecret_desc'] = 'Saisissez le secret client de votre application GitHub';
+$string['configcheck'] = 'Vérification de la configuration';
+$string['configcheck:incomplete'] = 'Saisissez l\'ID client et un secret client de l\'application GitHub.';
+$string['configcheck:legacy'] = 'Pas de slug : le plugin fonctionne comme une ancienne OAuth App, et la configuration ne peut pas être vérifiée auprès de GitHub.';
+$string['configcheck:unreachable'] = 'La configuration n\'a pas pu être vérifiée : GitHub n\'a pas répondu.';
+$string['configcheck:notfound'] = 'GitHub ne connaît aucune application publique avec le slug « {$a} ». Soit le slug est faux (copiez-le depuis le lien public de l\'application, github.com/apps/&lt;slug&gt;), soit l\'application est privée : seul le compte propriétaire peut l\'installer, et les étudiants tombent sur une page 404 de GitHub après avoir lié leur compte. Pour la rendre publique : réglages de l\'application, Advanced, Make public.';
+$string['configcheck:clientidmismatch'] = 'L\'ID client n\'appartient pas à l\'application « {$a} » : copiez-le depuis le haut de la page de réglages de l\'application.';
+$string['configcheck:nocontents'] = 'L\'application « {$a} » n\'a pas la permission de dépôt « Contents » : les dépôts privés ne peuvent pas être lus. Réglez Contents sur Read-only dans les permissions de l\'application.';
+$string['configcheck:ok'] = 'Application GitHub « {$a->name} » (propriétaire : {$a->owner}) trouvée : elle est publique et l\'ID client correspond.';
 $string['githubappsetup'] = 'Configuration de l\'application GitHub';
 $string['githubappsetup_desc'] = 'Créez une application GitHub (<a href="https://github.com/settings/apps/new" target="_blank">github.com/settings/apps/new</a>) avec :<ul><li><strong>Callback URL :</strong> {$a}</li><li><strong>Request user authorization (OAuth) during installation :</strong> cochée</li><li><strong>Repository permissions :</strong> Contents : Read-only (Metadata : Read-only est ajouté automatiquement)</li><li><strong>Where can this GitHub App be installed? :</strong> Any account</li></ul>Saisissez ensuite ci-dessous le slug de l\'application (dans son URL), le Client ID et un client secret. Le token d\'un étudiant n\'atteint que les dépôts couverts par son installation de l\'application : l\'étudiant les choisit à l\'installation et peut les modifier ensuite.';
 

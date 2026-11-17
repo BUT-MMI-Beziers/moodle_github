@@ -47,6 +47,9 @@ Audit and refactoring, see [docs/AUDIT.md](docs/AUDIT.md) for the full report.
 - Minimum Moodle version is really 3.11 (it was declared as 3.10).
 
 ### Added
+- Configuration check on the settings page: the saved slug and Client ID are checked against GitHub, which
+  reports a private app (students get a GitHub 404 page when installing it), a wrong slug, a Client ID of
+  another app or a missing Contents permission.
 - Privacy API providers (GDPR export and deletion) for both plugins; tokens of deleted users are removed.
 - Backup/restore and course reset support.
 - Submission created/updated events, instance list viewed event.

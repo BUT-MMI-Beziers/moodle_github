@@ -139,6 +139,76 @@ class github_api {
     }
 
     /**
+     * Public description of a GitHub App (GET /apps/{slug}, without authentication).
+     *
+     * GitHub only describes public apps to anonymous requests: a private app, which only its
+     * owner can install, is indistinguishable from an unknown slug.
+     *
+     * @param string $slug App slug
+     * @return \stdClass|null|false App object; null if GitHub knows no public app with this slug; false on failure
+     */
+    public static function get_public_app(string $slug) {
+        $curl = self::new_curl([
+            'Accept: application/vnd.github+json',
+            'X-GitHub-Api-Version: ' . self::API_VERSION,
+        ]);
+        $response = $curl->get(self::API_BASE . '/apps/' . rawurlencode($slug), [], self::curl_options());
+        $info = $curl->get_info();
+        $code = isset($info['http_code']) ? (int)$info['http_code'] : 0;
+        if (!empty($curl->error)) {
+            return false;
+        }
+        if ($code === 404) {
+            return null;
+        }
+        $app = $code === 200 ? json_decode((string)$response) : null;
+        return is_object($app) ? $app : false;
+    }
+
+    /**
+     * Check the plugin settings against GitHub.
+     *
+     * Every mistake found here otherwise only shows up as a GitHub 404 page when a student
+     * links an account or installs the app.
+     *
+     * @return array List of [notification type (success, info, warning, error), string identifier, $a]
+     */
+    public static function check_configuration(): array {
+        $clientid = self::client_id();
+        if ($clientid === '' || self::client_secret() === '') {
+            return [['warning', 'configcheck:incomplete', null]];
+        }
+        if (($problem = self::client_id_problem($clientid)) !== null) {
+            return [['error', $problem, null]];
+        }
+        $slug = trim((string)get_config('local_githubauth', 'appslug'));
+        if ($slug === '') {
+            return [['info', 'configcheck:legacy', null]];
+        }
+
+        $app = self::get_public_app($slug);
+        if ($app === false) {
+            return [['warning', 'configcheck:unreachable', null]];
+        }
+        if ($app === null) {
+            return [['error', 'configcheck:notfound', s($slug)]];
+        }
+
+        $name = s($app->name ?? $slug);
+        $results = [];
+        if (!hash_equals((string)($app->client_id ?? ''), $clientid)) {
+            $results[] = ['error', 'configcheck:clientidmismatch', $name];
+        }
+        if (empty($app->permissions->contents)) {
+            $results[] = ['warning', 'configcheck:nocontents', $name];
+        }
+        if (!$results) {
+            $results[] = ['success', 'configcheck:ok', (object)['name' => $name, 'owner' => s($app->owner->login ?? '')]];
+        }
+        return $results;
+    }
+
+    /**
      * OAuth callback URL registered in the GitHub App.
      *
      * @return \moodle_url
