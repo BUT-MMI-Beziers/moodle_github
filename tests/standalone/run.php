@@ -91,7 +91,7 @@ file_put_contents($STUBS . '/filelib.php', "<?php\n");
 
 // Stand-ins for core classes.
 eval('namespace core; class encryption {
-    const METHOD_SODIUM = "sodium"; const METHOD_OPENSSL = "openssl-aes-256-ctr";
+    const METHOD_SODIUM = "sodium"; // Moodle 5.x: METHOD_OPENSSL no longer exists.
     private static function key() { static $k; return $k ?? ($k = random_bytes(SODIUM_CRYPTO_SECRETBOX_KEYBYTES)); }
     public static function encrypt(string $data, ?string $method = null): string {
         if ($data === "") return "";
@@ -203,6 +203,9 @@ check(token_manager::save_token(5, 'ghu_plain', 'octo', 'bearer', '', 42, 'ghr_r
 $raw = $DB->get_record('local_githubauth_tokens', ['userid' => 5]);
 check(strpos($raw->accesstoken, 'sodium:') === 0 && strpos($raw->refreshtoken, 'sodium:') === 0, 'secrets encrypted at rest');
 check(strpos($raw->accesstoken, 'ghu_plain') === false, 'no plaintext in DB');
+check(token_manager::is_encrypted('sodium:abc') && token_manager::is_encrypted('openssl-aes-256-ctr:abc')
+    && !token_manager::is_encrypted('ghu_plain') && !token_manager::is_encrypted(''), 'encrypted value detection without METHOD_OPENSSL (Moodle 5.x)');
+check(token_manager::encrypt('openssl-aes-256-ctr:abc') === 'openssl-aes-256-ctr:abc', 'legacy OpenSSL value not encrypted twice');
 $tok = token_manager::get_token(5);
 check($tok->accesstoken === 'ghu_plain' && $tok->refreshtoken === 'ghr_refresh' && (int)$tok->installationid === 42, 'get_token decrypts');
 // Legacy plaintext rows still readable.

@@ -20,6 +20,8 @@ Audit and refactoring, see [docs/AUDIT.md](docs/AUDIT.md) for the full report.
 - Capability checks added to the account linking pages; repository downloads require a sesskey.
 
 ### Fixed
+- Linking a GitHub account crashed on Moodle 5.x (`Undefined constant core\encryption::METHOD_OPENSSL`):
+  the OpenSSL encryption method no longer exists there.
 - A client secret or a token pasted in the Client ID setting is now refused with an explanation, instead of
   sending users to a GitHub 404 page when they link their account. Client ID and secret are trimmed.
 - Course backup, import and copy crashed on courses containing the activity (backup code was missing).

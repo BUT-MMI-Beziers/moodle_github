@@ -86,8 +86,8 @@ function xmldb_local_githubauth_upgrade($oldversion) {
 
     if ($oldversion < 2026110100) {
         // Encrypt existing access and refresh tokens at rest with the site key.
-        $prefix = '~^(' . preg_quote(\core\encryption::METHOD_SODIUM, '~') . '|' .
-            preg_quote(\core\encryption::METHOD_OPENSSL, '~') . '):~';
+        // Prefixes written by \core\encryption (literal: METHOD_OPENSSL was removed from recent Moodle versions).
+        $prefix = '~^(sodium|openssl-aes-256-ctr):~';
         $rs = $DB->get_recordset('local_githubauth_tokens', null, '', 'id, accesstoken, refreshtoken');
         foreach ($rs as $record) {
             $update = new stdClass();

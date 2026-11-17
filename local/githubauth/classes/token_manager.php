@@ -55,6 +55,9 @@ class token_manager {
     /** @var int Transient failure (network, GitHub outage, lock busy): keep the token */
     const REFRESH_FAILED = -1;
 
+    /** @var string Prefix of values encrypted with OpenSSL by older Moodle versions (core constant since removed) */
+    const LEGACY_OPENSSL_METHOD = 'openssl-aes-256-ctr';
+
     /**
      * Save or update a user's token.
      *
@@ -344,8 +347,10 @@ class token_manager {
      * @return bool
      */
     public static function is_encrypted(string $value): bool {
+        // \core\encryption writes "<method>:<base64>". The OpenSSL method (and its constant) no longer
+        // exists in recent Moodle versions, but values written with it must not be encrypted twice.
         return (bool)preg_match('~^(' . preg_quote(\core\encryption::METHOD_SODIUM, '~') . '|' .
-            preg_quote(\core\encryption::METHOD_OPENSSL, '~') . '):~', $value);
+            preg_quote(self::LEGACY_OPENSSL_METHOD, '~') . '):~', $value);
     }
 
     /**
