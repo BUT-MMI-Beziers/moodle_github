@@ -48,5 +48,28 @@ function xmldb_githubsubmission_upgrade($oldversion) {
         upgrade_mod_savepoint(true, 2025111901, 'githubsubmission');
     }
 
+    if ($oldversion < 2026110100) {
+        // The completion rule was offered in the form but never persisted.
+        $table = new xmldb_table('githubsubmission');
+        $field = new xmldb_field('completionsubmit', XMLDB_TYPE_INTEGER, '1', null, XMLDB_NOTNULL, null, '0',
+            'allowlatesubmissions');
+        if (!$dbman->field_exists($table, $field)) {
+            $dbman->add_field($table, $field);
+        }
+
+        // Rebuild repository URLs from the validated owner/name so that no user supplied URL is kept.
+        $rs = $DB->get_recordset('githubsubmission_subs', null, '', 'id, repositoryowner, repositoryname, repositoryurl');
+        foreach ($rs as $sub) {
+            $url = \mod_githubsubmission\local\github_links::repository($sub->repositoryowner, $sub->repositoryname);
+            $url = $url ?? '';
+            if ($url !== $sub->repositoryurl) {
+                $DB->set_field('githubsubmission_subs', 'repositoryurl', $url, ['id' => $sub->id]);
+            }
+        }
+        $rs->close();
+
+        upgrade_mod_savepoint(true, 2026110100, 'githubsubmission');
+    }
+
     return true;
 }

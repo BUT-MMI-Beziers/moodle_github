@@ -24,10 +24,11 @@
 
 defined('MOODLE_INTERNAL') || die();
 
+use local_githubauth\github_api;
 use local_githubauth\token_manager;
 
 /**
- * Add GitHub account linking to user preferences navigation
+ * Add the GitHub account page to the user preferences navigation.
  *
  * @param navigation_node $navigation The navigation node to extend
  * @param stdClass $user The user object
@@ -39,51 +40,23 @@ use local_githubauth\token_manager;
 function local_githubauth_extend_navigation_user_settings($navigation, $user, $usercontext, $course, $coursecontext) {
     global $USER;
 
-    // Only show to the current user viewing their own preferences
-    if ($USER->id != $user->id) {
+    if (!$navigation || (int)$USER->id !== (int)$user->id || isguestuser()) {
+        return;
+    }
+    if (!github_api::is_configured() || !has_capability('local/githubauth:link', context_system::instance())) {
         return;
     }
 
-    // Check if user has capability to link account
-    $systemcontext = context_system::instance();
-    if (!has_capability('local/githubauth:link', $systemcontext)) {
-        return;
-    }
+    $linktext = token_manager::is_linked((int)$USER->id)
+        ? get_string('managegithubaccount', 'local_githubauth')
+        : get_string('linkgithubaccount', 'local_githubauth');
 
-    // Check if GitHub App is configured
-    $clientid = get_config('local_githubauth', 'clientid');
-    $clientsecret = get_config('local_githubauth', 'clientsecret');
-
-    if (empty($clientid) || empty($clientsecret)) {
-        // Don't show the link if GitHub App is not configured
-        return;
-    }
-
-    // Check if user has linked their GitHub account
-    $token = token_manager::get_token($USER->id);
-
-    // Prepare the link text based on account status
-    if ($token) {
-        $linktext = get_string('managegithubaccount', 'local_githubauth');
-    } else {
-        $linktext = get_string('linkgithubaccount', 'local_githubauth');
-    }
-
-    // Create the URL to the link page
-    $url = new moodle_url('/local/githubauth/link.php');
-
-    // Add node to the user preferences navigation
-    $node = navigation_node::create(
+    $navigation->add_node(navigation_node::create(
         $linktext,
-        $url,
+        new moodle_url('/local/githubauth/link.php'),
         navigation_node::TYPE_SETTING,
         null,
         'githubaccount',
         new pix_icon('i/user', '')
-    );
-
-    // Add the node to the navigation
-    if ($navigation) {
-        $navigation->add_node($node);
-    }
+    ));
 }

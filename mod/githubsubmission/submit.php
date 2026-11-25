@@ -15,7 +15,7 @@
 // along with Moodle.  If not, see <http://www.gnu.org/licenses/>.
 
 /**
- * Repository submission page
+ * Repository submission page.
  *
  * @package    mod_githubsubmission
  * @copyright  2025 Your Name
@@ -24,119 +24,80 @@
 
 require_once(__DIR__ . '/../../config.php');
 require_once(__DIR__ . '/lib.php');
-require_once(__DIR__ . '/classes/submit_form.php');
 
 use local_githubauth\token_manager;
+use mod_githubsubmission\form\submit_form;
+use mod_githubsubmission\local\submission_window;
+use mod_githubsubmission\local\submissions;
 
-$id = required_param('id', PARAM_INT); // Course module ID
+$id = required_param('id', PARAM_INT);
 
-$cm = get_coursemodule_from_id('githubsubmission', $id, 0, false, MUST_EXIST);
-$course = $DB->get_record('course', array('id' => $cm->course), '*', MUST_EXIST);
-$githubsubmission = $DB->get_record('githubsubmission', array('id' => $cm->instance), '*', MUST_EXIST);
+list($course, $cm) = get_course_and_cm_from_cmid($id, 'githubsubmission');
+$instance = $DB->get_record('githubsubmission', ['id' => $cm->instance], '*', MUST_EXIST);
 
-require_login($course, true, $cm);
-
+require_login($course, false, $cm);
 $context = context_module::instance($cm->id);
 require_capability('mod/githubsubmission:submit', $context);
 
-// Check if GitHub account is linked
-if (!token_manager::is_linked($USER->id)) {
-    // Redirect to link page with returnurl to come back here after linking
-    $returnurl = new moodle_url('/mod/githubsubmission/submit.php', array('id' => $cm->id));
-    $linkurl = new moodle_url('/local/githubauth/link.php', array('returnurl' => $returnurl->out_as_local_url()));
-    redirect($linkurl,
-        get_string('githubnotlinked', 'githubsubmission'),
-        null,
-        \core\output\notification::NOTIFY_WARNING);
-}
-
-// Page setup
-$PAGE->set_url('/mod/githubsubmission/submit.php', array('id' => $cm->id));
-$PAGE->set_title(format_string($githubsubmission->name));
+$viewurl = new moodle_url('/mod/githubsubmission/view.php', ['id' => $cm->id]);
+$PAGE->set_url('/mod/githubsubmission/submit.php', ['id' => $cm->id]);
+$PAGE->set_title(format_string($instance->name));
 $PAGE->set_heading(format_string($course->fullname));
 $PAGE->set_context($context);
 
-// Get existing submission
-$submission = $DB->get_record('githubsubmission_subs', array(
-    'githubsubmission' => $githubsubmission->id,
-    'userid' => $USER->id
-));
+// Enforced here and not only on the view page: the dates must hold for direct requests too.
+if (!submission_window::is_open($instance)) {
+    redirect($viewurl, get_string('submissionsclosed', 'githubsubmission'), null, \core\output\notification::NOTIFY_ERROR);
+}
 
-$mform = new mod_githubsubmission_submit_form(null, array(
+$api = token_manager::get_api_for_user((int)$USER->id);
+if (!$api) {
+    $linkurl = new moodle_url('/local/githubauth/link.php', ['returnurl' => $PAGE->url->out_as_local_url(false)]);
+    redirect($linkurl, get_string('githubnotlinked', 'githubsubmission'), null,
+        \core\output\notification::NOTIFY_WARNING);
+}
+
+$repos = $api->get_user_repositories();
+$repositories = [];
+foreach ((array)$repos as $repo) {
+    if (!empty($repo->full_name)) {
+        $repositories[(string)$repo->full_name] = $repo->full_name . ' (' .
+            get_string(!empty($repo->private) ? 'private' : 'public', 'githubsubmission') . ')';
+    }
+}
+
+$submission = submissions::get((int)$instance->id, (int)$USER->id);
+$mform = new submit_form(null, [
     'cmid' => $cm->id,
-    'submission' => $submission
-));
+    'api' => $api,
+    'repositories' => $repositories,
+    'submission' => $submission,
+    'installurl' => \local_githubauth\github_api::get_installation_url(),
+]);
 
 if ($mform->is_cancelled()) {
-    redirect(new moodle_url('/mod/githubsubmission/view.php', array('id' => $cm->id)));
-} else if ($data = $mform->get_data()) {
-    // Process submission
-    $now = time();
-
-    // Parse repository URL to get owner and name
-    // Expected format: https://github.com/owner/repo
-    $repourl = $data->repositoryurl;
-    if (preg_match('#github\.com/([^/]+)/([^/]+?)(?:\.git)?$#', $repourl, $matches)) {
-        $owner = $matches[1];
-        $reponame = $matches[2];
-
-        // Get API and verify repository access
-        $api = token_manager::get_api_for_user($USER->id);
-        if ($api) {
-            $repo = $api->get_repository($owner, $reponame);
-
-            if ($repo) {
-                // Get latest commit SHA on the branch
-                $commits = $api->get_commits($owner, $reponame, $data->branch, 1);
-                $commitsha = !empty($commits) && is_array($commits) ? $commits[0]->sha : null;
-
-                if ($submission) {
-                    // Update existing submission
-                    $submission->repositoryurl = $repourl;
-                    $submission->repositoryowner = $owner;
-                    $submission->repositoryname = $reponame;
-                    $submission->branch = $data->branch;
-                    $submission->commitsha = $commitsha;
-                    $submission->timemodified = $now;
-
-                    $DB->update_record('githubsubmission_subs', $submission);
-                } else {
-                    // Create new submission
-                    $submission = new stdClass();
-                    $submission->githubsubmission = $githubsubmission->id;
-                    $submission->userid = $USER->id;
-                    $submission->repositoryurl = $repourl;
-                    $submission->repositoryowner = $owner;
-                    $submission->repositoryname = $reponame;
-                    $submission->branch = $data->branch;
-                    $submission->commitsha = $commitsha;
-                    $submission->timesubmitted = $now;
-                    $submission->timemodified = $now;
-
-                    $DB->insert_record('githubsubmission_subs', $submission);
-                }
-
-                redirect(new moodle_url('/mod/githubsubmission/view.php', array('id' => $cm->id)),
-                    get_string('submitted', 'githubsubmission'),
-                    null,
-                    \core\output\notification::NOTIFY_SUCCESS);
-            } else {
-                redirect($PAGE->url,
-                    get_string('error:norepoaccess', 'githubsubmission'),
-                    null,
-                    \core\output\notification::NOTIFY_ERROR);
-            }
-        }
-    } else {
-        redirect($PAGE->url,
-            get_string('error:invalidrepo', 'githubsubmission'),
-            null,
-            \core\output\notification::NOTIFY_ERROR);
-    }
+    redirect($viewurl);
+}
+if ($mform->get_data() && ($resolved = $mform->get_resolved())) {
+    submissions::save($instance, $cm, $course, (int)$USER->id, $resolved->owner, $resolved->repo,
+        $resolved->branch, $resolved->sha);
+    redirect($viewurl, get_string('submissionsaved', 'githubsubmission'), null, \core\output\notification::NOTIFY_SUCCESS);
 }
 
 echo $OUTPUT->header();
 echo $OUTPUT->heading(get_string('submitrepository', 'githubsubmission'));
+
+if ($repos === false) {
+    echo $OUTPUT->notification(get_string('error:cannotlistrepositories', 'githubsubmission'), 'error');
+} else if (empty($repositories)) {
+    $installurl = \local_githubauth\github_api::get_installation_url();
+    $helpurl = $installurl !== null ? s($installurl) : (new moodle_url('/local/githubauth/link.php'))->out();
+    echo $OUTPUT->notification(get_string('norepositorieshelp', 'githubsubmission', $helpurl), 'warning');
+}
+
+if (!empty($instance->duedate) && time() > $instance->duedate) {
+    echo $OUTPUT->notification(get_string('latesubmissionwarning', 'githubsubmission'), 'warning');
+}
 
 $mform->display();
 

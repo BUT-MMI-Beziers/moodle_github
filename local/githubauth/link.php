@@ -15,7 +15,7 @@
 // along with Moodle.  If not, see <http://www.gnu.org/licenses/>.
 
 /**
- * GitHub account linking page
+ * GitHub account linking page.
  *
  * @package    local_githubauth
  * @copyright  2025 Your Name
@@ -25,191 +25,142 @@
 require_once(__DIR__ . '/../../config.php');
 
 use local_githubauth\github_api;
+use local_githubauth\oauth_session;
 use local_githubauth\token_manager;
 
-require_login();
+require_login(null, false);
+if (isguestuser()) {
+    throw new \moodle_exception('noguest');
+}
+require_capability('local/githubauth:link', context_system::instance());
 
-$unlink = optional_param('unlink', 0, PARAM_INT);
+$action = optional_param('action', '', PARAM_ALPHA);
 $returnurl = optional_param('returnurl', '', PARAM_LOCALURL);
 
+$pageurl = new moodle_url('/local/githubauth/link.php');
 $PAGE->set_context(context_user::instance($USER->id));
-$PAGE->set_url(new moodle_url('/local/githubauth/link.php'));
+$PAGE->set_url($pageurl);
 $PAGE->set_title(get_string('linkaccount', 'local_githubauth'));
 $PAGE->set_heading(get_string('linkaccount', 'local_githubauth'));
 $PAGE->set_pagelayout('standard');
 
-// Check if configured
-$appslug = get_config('local_githubauth', 'appslug');
-$clientid = get_config('local_githubauth', 'clientid');
-$clientsecret = get_config('local_githubauth', 'clientsecret');
-
-if (empty($clientid) || empty($clientsecret)) {
+if (!github_api::is_configured()) {
     echo $OUTPUT->header();
     echo $OUTPUT->notification(get_string('error:noclientid', 'local_githubauth'), 'error');
     echo $OUTPUT->footer();
-    die();
+    exit;
 }
 
-// Handle unlink
-if ($unlink && confirm_sesskey()) {
-    token_manager::delete_token($USER->id);
-    redirect($PAGE->url, get_string('unlinksuccess', 'local_githubauth'), null, \core\output\notification::NOTIFY_SUCCESS);
+if ($action === 'unlink') {
+    require_sesskey();
+    token_manager::delete_token((int)$USER->id, true);
+    redirect($pageurl, get_string('unlinksuccess', 'local_githubauth'), null, \core\output\notification::NOTIFY_SUCCESS);
 }
 
-// Store return URL in session if provided
-if (!empty($returnurl)) {
-    $SESSION->githubauth_returnurl = $returnurl;
-}
+$hadtoken = token_manager::is_linked((int)$USER->id);
+$token = token_manager::get_valid_token((int)$USER->id);
 
-// If user is not linked and a return URL was provided, redirect directly to OAuth
-// This provides a better UX when coming from submission pages
-$token = token_manager::get_token($USER->id);
-if (!$token && !empty($SESSION->githubauth_returnurl)) {
-    // Generate state for CSRF protection
-    $state = bin2hex(random_bytes(16));
-    $SESSION->githubauth_state = $state;
-
-    // Redirect directly to GitHub OAuth
-    $authurl = github_api::get_authorization_url($state);
-    redirect($authurl);
+if ($returnurl !== '') {
+    if ($token) {
+        // Already linked: nothing to do here, go back to where the user came from.
+        redirect(new moodle_url($returnurl));
+    }
+    // Coming from an activity: skip this page and go straight to GitHub. The OAuth authorisation
+    // always redirects back (the installation page does not when the app is already installed);
+    // the callback sends the user to the installation page if the app is installed nowhere.
+    oauth_session::clear();
+    oauth_session::set_return_url($returnurl);
+    redirect(github_api::get_oauth_authorize_url(oauth_session::new_state()));
 }
 
 echo $OUTPUT->header();
 
-if ($token) {
-    // Account is linked - check if token is still valid
-    $api = token_manager::get_api_for_user($USER->id);
+if ($hadtoken && !$token) {
+    echo $OUTPUT->notification(get_string('appuninstalled', 'local_githubauth'), 'warning');
+}
 
-    // Verify token is still valid (app not uninstalled)
-    if ($api && !$api->is_token_valid()) {
-        // Token is invalid - app was likely uninstalled
-        token_manager::delete_token($USER->id);
-        redirect($PAGE->url, get_string('appuninstalled', 'local_githubauth'), null, \core\output\notification::NOTIFY_WARNING);
+if ($token) {
+    $api = new github_api($token->accesstoken);
+    $githubuser = $api->get_user();
+    $login = ($githubuser && !empty($githubuser->login)) ? (string)$githubuser->login : (string)$token->githubusername;
+    $profileurl = github_api::is_valid_owner($login) ? github_api::WEB_BASE . '/' . rawurlencode($login) : null;
+
+    echo html_writer::start_div('card mb-3');
+    echo html_writer::start_div('card-body');
+    echo html_writer::start_div('d-flex align-items-center mb-3');
+
+    $avatar = $githubuser ? clean_param((string)($githubuser->avatar_url ?? ''), PARAM_URL) : '';
+    if (strpos($avatar, 'https://') === 0) {
+        echo html_writer::img($avatar, $login, ['class' => 'rounded-circle mr-3 me-3', 'width' => 80, 'height' => 80]);
     }
 
-    // Get GitHub user information
-    $githubuser = $api ? $api->get_user() : null;
+    echo html_writer::start_div('flex-grow-1');
+    $displayname = ($githubuser && !empty($githubuser->name)) ? (string)$githubuser->name : $login;
+    echo html_writer::tag('h4', s($displayname), ['class' => 'mb-1']);
+    echo html_writer::tag('p', '@' . s($login), ['class' => 'text-muted mb-1']);
+    if ($githubuser && !empty($githubuser->bio)) {
+        echo html_writer::tag('p', s($githubuser->bio), ['class' => 'mb-0']);
+    }
+    echo html_writer::end_div();
+    echo html_writer::end_div();
 
-    if ($githubuser) {
-        // Display GitHub profile card
-        echo html_writer::start_div('card mb-3');
-        echo html_writer::start_div('card-body');
+    $infoitems = [];
+    if ($githubuser && !empty($githubuser->location)) {
+        $infoitems[] = s($githubuser->location);
+    }
+    if ($githubuser && !empty($githubuser->company)) {
+        $infoitems[] = s($githubuser->company);
+    }
+    if ($githubuser && !empty($githubuser->public_repos)) {
+        $infoitems[] = get_string('publicrepos', 'local_githubauth', (int)$githubuser->public_repos);
+    }
+    if ($infoitems) {
+        echo html_writer::div(implode(' · ', $infoitems), 'text-muted mb-3');
+    }
 
-        // Profile header with avatar
-        echo html_writer::start_div('d-flex align-items-center mb-3');
-        if (!empty($githubuser->avatar_url)) {
-            echo html_writer::img($githubuser->avatar_url, $githubuser->login, [
-                'class' => 'rounded-circle mr-3',
-                'width' => '80',
-                'height' => '80'
-            ]);
+    echo html_writer::start_div('mt-3');
+    if ($profileurl) {
+        echo html_writer::link($profileurl, get_string('viewongithub', 'local_githubauth'),
+            ['class' => 'btn btn-secondary mr-2 me-2', 'target' => '_blank', 'rel' => 'noopener noreferrer']);
+    }
+    $installationsurl = github_api::WEB_BASE . '/settings/installations';
+    if (!empty($token->installationid)) {
+        $installationsurl .= '/' . (int)$token->installationid;
+    }
+    echo html_writer::link($installationsurl, get_string('configureapp', 'local_githubauth'),
+        ['class' => 'btn btn-secondary mr-2 me-2', 'target' => '_blank', 'rel' => 'noopener noreferrer']);
+
+    $unlinkbutton = new single_button(new moodle_url($pageurl, ['action' => 'unlink']),
+        get_string('unlinkaccount', 'local_githubauth'), 'post');
+    $unlinkbutton->add_confirm_action(get_string('unlinkconfirm', 'local_githubauth'));
+    echo $OUTPUT->render($unlinkbutton);
+    echo html_writer::end_div();
+
+    echo html_writer::end_div();
+    echo html_writer::end_div();
+
+    echo $OUTPUT->notification(get_string('accountlinked', 'local_githubauth'), 'success');
+
+    // Private repositories are only reachable through an installation of the app covering them.
+    $installurl = github_api::get_installation_url();
+    if ($installurl !== null) {
+        $installations = $api->get_installations();
+        if ($installations === []) {
+            echo $OUTPUT->notification(get_string('appnotinstalled', 'local_githubauth'), 'warning');
+            echo html_writer::link($installurl, get_string('installapp', 'local_githubauth'),
+                ['class' => 'btn btn-primary', 'target' => '_blank', 'rel' => 'noopener noreferrer']);
+        } else if (is_array($installations)) {
+            echo html_writer::tag('p', get_string('repositoryaccesshelp', 'local_githubauth', $installurl),
+                ['class' => 'text-muted']);
         }
-
-        echo html_writer::start_div('flex-grow-1');
-        echo html_writer::tag('h4', $githubuser->name ?? $githubuser->login, ['class' => 'mb-1']);
-        echo html_writer::tag('p', '@' . $githubuser->login, ['class' => 'text-muted mb-1']);
-        if (!empty($githubuser->bio)) {
-            echo html_writer::tag('p', s($githubuser->bio), ['class' => 'mb-0']);
-        }
-        echo html_writer::end_div(); // flex-grow-1
-        echo html_writer::end_div(); // d-flex
-
-        // Additional info
-        $infoitems = [];
-        if (!empty($githubuser->location)) {
-            $infoitems[] = html_writer::tag('span',
-                html_writer::tag('i', '', ['class' => 'fa fa-map-marker']) . ' ' . s($githubuser->location),
-                ['class' => 'mr-3']
-            );
-        }
-        if (!empty($githubuser->company)) {
-            $infoitems[] = html_writer::tag('span',
-                html_writer::tag('i', '', ['class' => 'fa fa-building']) . ' ' . s($githubuser->company),
-                ['class' => 'mr-3']
-            );
-        }
-        if (!empty($githubuser->public_repos)) {
-            $infoitems[] = html_writer::tag('span',
-                html_writer::tag('i', '', ['class' => 'fa fa-code']) . ' ' .
-                get_string('publicrepos', 'local_githubauth', $githubuser->public_repos),
-                ['class' => 'mr-3']
-            );
-        }
-
-        if (!empty($infoitems)) {
-            echo html_writer::tag('div', implode(' ', $infoitems), ['class' => 'text-muted mb-3']);
-        }
-
-        // Action buttons
-        echo html_writer::start_div('mt-3');
-
-        // View profile on GitHub button
-        if (!empty($githubuser->html_url)) {
-            echo html_writer::link(
-                $githubuser->html_url,
-                get_string('viewongithub', 'local_githubauth'),
-                [
-                    'class' => 'btn btn-secondary mr-2',
-                    'target' => '_blank',
-                    'rel' => 'noopener noreferrer'
-                ]
-            );
-        }
-
-        // Configure app on GitHub button
-        $installationsurl = 'https://github.com/settings/installations';
-        if (!empty($token->installationid)) {
-            $installationsurl .= '/' . $token->installationid;
-        }
-        echo html_writer::link(
-            $installationsurl,
-            get_string('configureapp', 'local_githubauth'),
-            [
-                'class' => 'btn btn-primary',
-                'target' => '_blank',
-                'rel' => 'noopener noreferrer'
-            ]
-        );
-
-        echo html_writer::end_div(); // mt-3
-
-        echo html_writer::end_div(); // card-body
-        echo html_writer::end_div(); // card
-
-        // Success message
-        echo $OUTPUT->notification(get_string('accountlinked', 'local_githubauth'), 'success');
-    } else {
-        // Fallback if API call fails
-        echo html_writer::tag('p', get_string('accountlinked', 'local_githubauth'));
-        echo html_writer::tag('p', get_string('linkedas', 'local_githubauth', $token->githubusername));
-
-        // Configure app button as fallback
-        $installationsurl = 'https://github.com/settings/installations';
-        if (!empty($token->installationid)) {
-            $installationsurl .= '/' . $token->installationid;
-        }
-        echo html_writer::link(
-            $installationsurl,
-            get_string('configureapp', 'local_githubauth'),
-            [
-                'class' => 'btn btn-primary',
-                'target' => '_blank',
-                'rel' => 'noopener noreferrer'
-            ]
-        );
     }
 } else {
-    // Account is not linked
     echo html_writer::tag('p', get_string('accountnotlinked', 'local_githubauth'));
     echo html_writer::tag('p', get_string('linkgithub', 'local_githubauth'));
 
-    // Generate state for CSRF protection
-    $state = bin2hex(random_bytes(16));
-    $SESSION->githubauth_state = $state;
-
-    // Link button
-    $authurl = github_api::get_authorization_url($state);
-    echo $OUTPUT->single_button($authurl, get_string('linkaccount', 'local_githubauth'), 'get');
+    oauth_session::clear();
+    $authurl = github_api::get_oauth_authorize_url(oauth_session::new_state());
+    echo $OUTPUT->single_button(new moodle_url($authurl), get_string('linkaccount', 'local_githubauth'), 'get');
 }
 
 echo $OUTPUT->footer();

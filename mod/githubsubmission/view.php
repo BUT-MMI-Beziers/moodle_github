@@ -15,7 +15,7 @@
 // along with Moodle.  If not, see <http://www.gnu.org/licenses/>.
 
 /**
- * View githubsubmission instance
+ * Activity main page.
  *
  * @package    mod_githubsubmission
  * @copyright  2025 Your Name
@@ -26,148 +26,100 @@ require_once(__DIR__ . '/../../config.php');
 require_once(__DIR__ . '/lib.php');
 
 use local_githubauth\token_manager;
+use mod_githubsubmission\local\submission_window;
+use mod_githubsubmission\local\submissions;
+use mod_githubsubmission\local\ui;
 
-$id = optional_param('id', 0, PARAM_INT); // Course module ID
+$id = required_param('id', PARAM_INT);
 
-if ($id) {
-    $cm = get_coursemodule_from_id('githubsubmission', $id, 0, false, MUST_EXIST);
-    $course = $DB->get_record('course', array('id' => $cm->course), '*', MUST_EXIST);
-    $githubsubmission = $DB->get_record('githubsubmission', array('id' => $cm->instance), '*', MUST_EXIST);
-} else {
-    print_error('missingparameter');
-}
+list($course, $cm) = get_course_and_cm_from_cmid($id, 'githubsubmission');
+$instance = $DB->get_record('githubsubmission', ['id' => $cm->instance], '*', MUST_EXIST);
 
 require_login($course, true, $cm);
-
 $context = context_module::instance($cm->id);
 require_capability('mod/githubsubmission:view', $context);
 
-// Mark as viewed
-$event = \mod_githubsubmission\event\course_module_viewed::create(array(
-    'objectid' => $githubsubmission->id,
-    'context' => $context
-));
-$event->add_record_snapshot('course', $course);
-$event->add_record_snapshot('githubsubmission', $githubsubmission);
-$event->add_record_snapshot('course_modules', $cm);
-$event->trigger();
+githubsubmission_view($instance, $course, $cm, $context);
 
-$completion = new completion_info($course);
-$completion->set_module_viewed($cm);
-
-// Page setup
-$PAGE->set_url('/mod/githubsubmission/view.php', array('id' => $cm->id));
-$PAGE->set_title(format_string($githubsubmission->name));
+$PAGE->set_url('/mod/githubsubmission/view.php', ['id' => $cm->id]);
+$PAGE->set_title(format_string($instance->name));
 $PAGE->set_heading(format_string($course->fullname));
 $PAGE->set_context($context);
 
 echo $OUTPUT->header();
-echo $OUTPUT->heading(format_string($githubsubmission->name));
 
-// Display intro
-if ($githubsubmission->intro) {
-    echo $OUTPUT->box(format_module_intro('githubsubmission', $githubsubmission, $cm->id), 'generalbox', 'intro');
+// Since Moodle 4.0 the activity header already displays the name, description and dates.
+if ((int)$CFG->branch < 400) {
+    echo $OUTPUT->heading(format_string($instance->name));
+    if (trim(strip_tags($instance->intro))) {
+        echo $OUTPUT->box(format_module_intro('githubsubmission', $instance, $cm->id), 'generalbox', 'intro');
+    }
 }
 
-// Check if user can submit
-$cansubmit = has_capability('mod/githubsubmission:submit', $context);
+if (has_capability('mod/githubsubmission:submit', $context, null, false)) {
+    $status = submission_window::get_status($instance);
+    $submission = submissions::get((int)$instance->id, (int)$USER->id);
+    $submiturl = new moodle_url('/mod/githubsubmission/submit.php', ['id' => $cm->id]);
 
-if ($cansubmit) {
-    // Check if submissions are allowed yet
-    $now = time();
-    $submissionsopen = true;
-    if ($githubsubmission->allowsubmissionsfromdate && $now < $githubsubmission->allowsubmissionsfromdate) {
-        $submissionsopen = false;
+    echo $OUTPUT->heading(get_string('submissionstatus', 'githubsubmission'), 3);
+
+    if ($status === submission_window::NOT_YET_OPEN) {
+        echo $OUTPUT->notification(get_string('submissionsnotopen', 'githubsubmission',
+            userdate($instance->allowsubmissionsfromdate)), 'info');
+    } else if ($status === submission_window::CLOSED) {
+        echo $OUTPUT->notification(get_string('submissionsclosed', 'githubsubmission'), 'warning');
+    } else if (!empty($instance->duedate) && time() > $instance->duedate) {
+        echo $OUTPUT->notification(get_string('latesubmissionwarning', 'githubsubmission'), 'warning');
     }
 
-    // Check if GitHub account is linked
-    $islinked = token_manager::is_linked($USER->id);
-
-    if (!$submissionsopen) {
-        // Submissions not open yet
-        echo $OUTPUT->notification(
-            get_string('submissionsnotopen', 'githubsubmission', userdate($githubsubmission->allowsubmissionsfromdate)),
-            'info'
-        );
-    } else if (!$islinked) {
-        // GitHub account not linked
-        // Pass the submit page URL as returnurl so user is redirected there after linking
-        echo $OUTPUT->notification(get_string('githubnotlinked', 'githubsubmission'), 'warning');
-        $submiturl = new moodle_url('/mod/githubsubmission/submit.php', array('id' => $cm->id));
-        $linkurl = new moodle_url('/local/githubauth/link.php', array('returnurl' => $submiturl->out_as_local_url()));
-        echo $OUTPUT->single_button($linkurl, get_string('linkgithubaccount', 'githubsubmission'), 'get');
+    if ($submission) {
+        echo ui::submission_details($instance, $submission);
     } else {
-        // Get existing submission
-        $submission = $DB->get_record('githubsubmission_subs', array(
-            'githubsubmission' => $githubsubmission->id,
-            'userid' => $USER->id
-        ));
+        echo html_writer::tag('p', get_string('notsubmitted', 'githubsubmission'));
+    }
 
-        // Display submission status
-        echo html_writer::start_div('submission-status');
-        echo html_writer::tag('h3', get_string('submissionstatus', 'githubsubmission'));
-
-        if ($submission) {
-            echo html_writer::tag('p', get_string('submitted', 'githubsubmission'));
-            echo html_writer::tag('p', get_string('submissiondate', 'githubsubmission') . ': ' . userdate($submission->timesubmitted));
-            echo html_writer::tag('p', get_string('repository', 'githubsubmission') . ': ' .
-                html_writer::link($submission->repositoryurl, $submission->repositoryurl, array('target' => '_blank')));
-            echo html_writer::tag('p', get_string('branch', 'githubsubmission') . ': ' . $submission->branch);
-
-            // Re-submit button
-            $submiturl = new moodle_url('/mod/githubsubmission/submit.php', array('id' => $cm->id));
-            echo $OUTPUT->single_button($submiturl, get_string('resubmit', 'githubsubmission'), 'get', array('primary' => true));
+    if ($status === submission_window::OPEN) {
+        if (!token_manager::is_linked((int)$USER->id)) {
+            echo $OUTPUT->notification(get_string('githubnotlinked', 'githubsubmission'), 'warning');
+            $linkurl = new moodle_url('/local/githubauth/link.php', ['returnurl' => $submiturl->out_as_local_url(false)]);
+            echo ui::primary_button($linkurl, get_string('linkgithubaccount', 'githubsubmission'));
         } else {
-            echo html_writer::tag('p', get_string('notsubmitted', 'githubsubmission'));
-
-            // Submit button
-            $submiturl = new moodle_url('/mod/githubsubmission/submit.php', array('id' => $cm->id));
-            echo $OUTPUT->single_button($submiturl, get_string('submitrepository', 'githubsubmission'), 'get', array('primary' => true));
+            echo ui::primary_button($submiturl,
+                get_string($submission ? 'resubmit' : 'submitrepository', 'githubsubmission'));
         }
-
-        echo html_writer::end_div();
     }
 }
 
-// Teachers can see submissions summary
 if (has_capability('mod/githubsubmission:grade', $context)) {
-    echo html_writer::start_div('submissions-summary-container');
-    echo html_writer::tag('h3', get_string('submissionsummary', 'githubsubmission'));
+    list($esql, $params) = get_enrolled_sql($context, 'mod/githubsubmission:submit', 0, true);
+    $participants = $DB->count_records_sql("SELECT COUNT(1) FROM ($esql) e", $params);
+    $params['instanceid'] = $instance->id;
+    $submitted = $DB->count_records_sql(
+        "SELECT COUNT(s.id)
+           FROM {githubsubmission_subs} s
+           JOIN ($esql) e ON e.id = s.userid
+          WHERE s.githubsubmission = :instanceid", $params);
 
-    // Get enrolled students
-    $enrolledusers = get_enrolled_users($context, 'mod/githubsubmission:submit');
-    $totalstudents = count($enrolledusers);
+    echo $OUTPUT->heading(get_string('submissionsummary', 'githubsubmission'), 3);
 
-    // Get number of submissions
-    $submissions = $DB->count_records('githubsubmission_subs', array('githubsubmission' => $githubsubmission->id));
-
-    // Create summary table
     $table = new html_table();
-    $table->attributes['class'] = 'generaltable submission-summary';
-    $table->data = array();
-
-    // Participants row
-    $row = array();
-    $row[] = get_string('numberofparticipants', 'githubsubmission');
-    $row[] = $totalstudents;
-    $table->data[] = $row;
-
-    // Submissions row
-    $row = array();
-    $row[] = get_string('numberofsubmissions', 'githubsubmission');
-    $a = new stdClass();
-    $a->submitted = $submissions;
-    $a->total = $totalstudents;
-    $row[] = get_string('numberofsubmittedsubmissions', 'githubsubmission', $a);
-    $table->data[] = $row;
-
+    $table->attributes['class'] = 'generaltable githubsubmission-summary';
+    $table->data = [
+        [get_string('numberofparticipants', 'githubsubmission'), $participants],
+        [get_string('numberofsubmissions', 'githubsubmission'),
+            get_string('numberofsubmittedsubmissions', 'githubsubmission',
+                (object)['submitted' => $submitted, 'total' => $participants])],
+    ];
+    if (!empty($instance->duedate)) {
+        $table->data[] = [get_string('duedate', 'githubsubmission'), userdate($instance->duedate)];
+    }
+    if (!empty($instance->cutoffdate)) {
+        $table->data[] = [get_string('cutoffdate', 'githubsubmission'), userdate($instance->cutoffdate)];
+    }
     echo html_writer::table($table);
 
-    // View all submissions button
-    $gradingurl = new moodle_url('/mod/githubsubmission/grading.php', array('id' => $cm->id));
-    echo $OUTPUT->single_button($gradingurl, get_string('viewallsubmissions', 'githubsubmission'), 'get', array('primary' => true));
-
-    echo html_writer::end_div();
+    echo ui::primary_button(new moodle_url('/mod/githubsubmission/grading.php', ['id' => $cm->id]),
+        get_string('viewallsubmissions', 'githubsubmission'));
 }
 
 echo $OUTPUT->footer();

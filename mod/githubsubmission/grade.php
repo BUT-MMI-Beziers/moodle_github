@@ -15,7 +15,7 @@
 // along with Moodle.  If not, see <http://www.gnu.org/licenses/>.
 
 /**
- * Grading interface for a single student
+ * Grade a single student.
  *
  * @package    mod_githubsubmission
  * @copyright  2025 Your Name
@@ -26,161 +26,104 @@ require_once(__DIR__ . '/../../config.php');
 require_once(__DIR__ . '/lib.php');
 require_once($CFG->libdir . '/gradelib.php');
 
-$id = required_param('id', PARAM_INT); // Course module ID
-$userid = required_param('userid', PARAM_INT); // User ID to grade
+use mod_githubsubmission\form\grade_form;
+use mod_githubsubmission\local\github_links;
+use mod_githubsubmission\local\submissions;
+use mod_githubsubmission\local\ui;
 
-$cm = get_coursemodule_from_id('githubsubmission', $id, 0, false, MUST_EXIST);
-$course = $DB->get_record('course', array('id' => $cm->course), '*', MUST_EXIST);
-$githubsubmission = $DB->get_record('githubsubmission', array('id' => $cm->instance), '*', MUST_EXIST);
-$user = $DB->get_record('user', array('id' => $userid), '*', MUST_EXIST);
+$id = required_param('id', PARAM_INT);
+$userid = required_param('userid', PARAM_INT);
 
-require_login($course, true, $cm);
+list($course, $cm) = get_course_and_cm_from_cmid($id, 'githubsubmission');
+$instance = $DB->get_record('githubsubmission', ['id' => $cm->instance], '*', MUST_EXIST);
 
+require_login($course, false, $cm);
 $context = context_module::instance($cm->id);
 require_capability('mod/githubsubmission:grade', $context);
 
-// Get submission
-$submission = $DB->get_record('githubsubmission_subs', array(
-    'githubsubmission' => $githubsubmission->id,
-    'userid' => $userid
-));
-
-if (!$submission) {
-    print_error('No submission found for this user');
+$student = core_user::get_user($userid, '*', MUST_EXIST);
+$gradingurl = new moodle_url('/mod/githubsubmission/grading.php', ['id' => $cm->id]);
+if ((int)$instance->grade === 0) {
+    redirect($gradingurl, get_string('gradingdisabled', 'githubsubmission'), null, \core\output\notification::NOTIFY_INFO);
 }
-
-// Handle form submission
-if ($data = data_submitted()) {
-    require_sesskey();
-
-    if (isset($data->grade)) {
-        $grade = new stdClass();
-        $grade->userid = $userid;
-        $grade->rawgrade = $data->grade;
-
-        githubsubmission_grade_item_update($githubsubmission, $grade);
-
-        redirect(
-            new moodle_url('/mod/githubsubmission/grading.php', array('id' => $cm->id)),
-            get_string('gradesaved', 'grades'),
-            null,
-            \core\output\notification::NOTIFY_SUCCESS
-        );
-    }
+if (!is_enrolled($context, $student, 'mod/githubsubmission:submit')) {
+    throw new moodle_exception('error:notastudent', 'githubsubmission', $gradingurl);
 }
+$submission = submissions::get((int)$instance->id, $userid);
 
-// Page setup
-$PAGE->set_url('/mod/githubsubmission/grade.php', array('id' => $cm->id, 'userid' => $userid));
-$PAGE->set_title(format_string($githubsubmission->name));
+$PAGE->set_url('/mod/githubsubmission/grade.php', ['id' => $cm->id, 'userid' => $userid]);
+$PAGE->set_title(format_string($instance->name));
 $PAGE->set_heading(format_string($course->fullname));
 $PAGE->set_context($context);
+$PAGE->navbar->add(get_string('submissions', 'githubsubmission'), $gradingurl);
+$PAGE->navbar->add(fullname($student));
+
+$scaleitems = null;
+if ((int)$instance->grade < 0) {
+    $scale = $DB->get_record('scale', ['id' => -(int)$instance->grade], '*', MUST_EXIST);
+    $scaleitems = make_menu_from_list($scale->scale);
+}
+
+$grades = grade_get_grades($course->id, 'mod', 'githubsubmission', $instance->id, $userid);
+$gradeinfo = !empty($grades->items) ? ($grades->items[0]->grades[$userid] ?? null) : null;
+$current = ($gradeinfo && $gradeinfo->grade !== null) ? (float)$gradeinfo->grade : null;
+
+$mform = new grade_form(null, [
+    'cmid' => $cm->id,
+    'userid' => $userid,
+    'maxgrade' => (int)$instance->grade,
+    'scaleitems' => $scaleitems,
+]);
+if ($scaleitems !== null) {
+    $mform->set_data(['grade' => $current === null ? grade_form::NO_GRADE : (int)$current]);
+} else {
+    $mform->set_data(['grade' => $current === null ? '' : format_float($current, 2, true, true)]);
+}
+
+if ($mform->is_cancelled()) {
+    redirect($gradingurl);
+}
+if ($data = $mform->get_data()) {
+    githubsubmission_grade_item_update($instance, (object)[
+        'userid' => $userid,
+        'rawgrade' => $mform->get_rawgrade($data),
+        'usermodified' => $USER->id,
+        'dategraded' => time(),
+        'datesubmitted' => $submission ? submissions::last_submitted($submission) : null,
+    ]);
+    redirect($gradingurl, get_string('gradesaved', 'githubsubmission'), null, \core\output\notification::NOTIFY_SUCCESS);
+}
 
 echo $OUTPUT->header();
-echo $OUTPUT->heading(get_string('gradesubmission', 'githubsubmission') . ': ' . fullname($user));
+echo $OUTPUT->heading(get_string('gradesubmission', 'githubsubmission') . ': ' . s(fullname($student)));
 
-// Display submission info
-echo html_writer::start_div('submission-info');
-echo html_writer::tag('h4', get_string('submissionstatus', 'githubsubmission'));
+if ($submission) {
+    $viewerurl = ui::viewer_url($cm->id, $userid);
+    echo ui::submission_details($instance, $submission, $viewerurl);
 
-$table = new html_table();
-$table->attributes['class'] = 'generaltable submission-details';
-$table->data = array();
-
-$row = array();
-$row[] = get_string('repository', 'githubsubmission');
-$repolink = html_writer::link($submission->repositoryurl, $submission->repositoryowner . '/' . $submission->repositoryname,
-    array('target' => '_blank'));
-$row[] = $repolink;
-$table->data[] = $row;
-
-$row = array();
-$row[] = get_string('branch', 'githubsubmission');
-$branchurl = $submission->repositoryurl . '/tree/' . urlencode($submission->branch);
-$branchlink = html_writer::link($branchurl, $submission->branch, array('target' => '_blank'));
-$row[] = $branchlink;
-$table->data[] = $row;
-
-$row = array();
-$row[] = get_string('submissiondate', 'githubsubmission');
-$row[] = userdate($submission->timesubmitted);
-$table->data[] = $row;
-
-if ($submission->commitsha) {
-    $row = array();
-    $row[] = get_string('commitsha', 'githubsubmission');
-    $commiturl = $submission->repositoryurl . '/commit/' . $submission->commitsha;
-    $commitlink = html_writer::link($commiturl, substr($submission->commitsha, 0, 8), array('target' => '_blank'));
-    $row[] = $commitlink;
-    $table->data[] = $row;
-}
-
-echo html_writer::table($table);
-echo html_writer::end_div();
-
-// Quick actions
-echo html_writer::start_div('quick-actions', array('style' => 'margin: 20px 0;'));
-$downloadurl = $submission->repositoryurl . '/archive/refs/heads/' . urlencode($submission->branch) . '.zip';
-echo html_writer::link($downloadurl, get_string('downloadrepo', 'githubsubmission'),
-    array('class' => 'btn btn-info', 'target' => '_blank'));
-
-$codespacesurl = 'https://github.com/codespaces/new?hide_repo_select=true&ref=' .
-    urlencode($submission->branch) . '&repo=' . $submission->repositoryowner . '/' . $submission->repositoryname;
-echo ' ';
-echo html_writer::link($codespacesurl, get_string('openincodespaces', 'githubsubmission'),
-    array('class' => 'btn btn-success', 'target' => '_blank'));
-echo html_writer::end_div();
-
-// Grading form
-if ($githubsubmission->grade > 0) {
-    echo html_writer::tag('h4', get_string('grade', 'githubsubmission'));
-
-    // Get current grade
-    $gradeitem = grade_item::fetch(array(
-        'itemtype' => 'mod',
-        'itemmodule' => 'githubsubmission',
-        'iteminstance' => $githubsubmission->id,
-        'courseid' => $course->id
-    ));
-
-    $currentgrade = '';
-    if ($gradeitem) {
-        $grades = grade_get_grades($course->id, 'mod', 'githubsubmission', $githubsubmission->id, $userid);
-        if (!empty($grades->items[0]->grades[$userid]->grade)) {
-            $currentgrade = $grades->items[0]->grades[$userid]->grade;
-        }
+    $actions = [
+        html_writer::link($viewerurl, get_string('viewsubmission', 'githubsubmission'), ['class' => 'btn btn-secondary']),
+        html_writer::link(new moodle_url('/mod/githubsubmission/download_repo.php',
+            ['id' => $cm->id, 'userid' => $userid, 'sesskey' => sesskey()]), get_string('downloadrepo', 'githubsubmission'),
+            ['class' => 'btn btn-secondary']),
+    ];
+    $codespaces = github_links::codespaces($submission->repositoryowner, $submission->repositoryname,
+        $submission->branch);
+    if ($codespaces) {
+        $actions[] = html_writer::link($codespaces, get_string('openincodespaces', 'githubsubmission'),
+            ['class' => 'btn btn-outline-secondary', 'target' => '_blank', 'rel' => 'noopener noreferrer']);
     }
-
-    echo html_writer::start_tag('form', array(
-        'method' => 'post',
-        'action' => $PAGE->url->out()
-    ));
-    echo html_writer::empty_tag('input', array('type' => 'hidden', 'name' => 'sesskey', 'value' => sesskey()));
-
-    echo html_writer::start_div('form-group');
-    echo html_writer::tag('label', get_string('gradeoutof', 'githubsubmission', $githubsubmission->grade));
-    echo html_writer::empty_tag('input', array(
-        'type' => 'number',
-        'name' => 'grade',
-        'min' => 0,
-        'max' => $githubsubmission->grade,
-        'step' => '0.01',
-        'value' => $currentgrade,
-        'class' => 'form-control',
-        'style' => 'max-width: 200px;'
-    ));
-    echo html_writer::end_div();
-
-    echo html_writer::start_div('form-group');
-    echo html_writer::tag('button', get_string('savechanges'), array(
-        'type' => 'submit',
-        'class' => 'btn btn-primary'
-    ));
-    echo ' ';
-    $cancelurl = new moodle_url('/mod/githubsubmission/grading.php', array('id' => $cm->id));
-    echo html_writer::link($cancelurl, get_string('cancel'), array('class' => 'btn btn-secondary'));
-    echo html_writer::end_div();
-
-    echo html_writer::end_tag('form');
+    echo html_writer::div(implode(' ', $actions), 'githubsubmission-actions mt-3');
+    echo ui::access_note();
+} else {
+    echo $OUTPUT->notification(get_string('notsubmitted', 'githubsubmission'), 'info');
 }
+
+if ($gradeinfo && (!empty($gradeinfo->locked) || !empty($gradeinfo->overridden))) {
+    echo $OUTPUT->notification(get_string('gradelockedoroverridden', 'githubsubmission'), 'warning');
+}
+
+echo $OUTPUT->heading(get_string('grade', 'githubsubmission'), 4);
+$mform->display();
 
 echo $OUTPUT->footer();

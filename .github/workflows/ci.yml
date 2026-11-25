@@ -1,0 +1,61 @@
+name: CI
+
+on:
+  push:
+    branches-ignore:
+      - main
+  pull_request:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+jobs:
+  lint:
+    # 7.3 - 8.0 is the PHP range of Moodle 3.11, the oldest supported version: the
+    # standalone tests run there too, not only the lint (runtime fallbacks, e.g. proc_open).
+    name: PHP ${{ matrix.php }} lint and standalone tests
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        php: ['7.3', '7.4', '8.0', '8.1', '8.2', '8.3']
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ matrix.php }}
+          extensions: sodium, zip, mbstring
+          coverage: none
+          tools: none
+
+      - name: Lint
+        run: scripts/check.sh --lint-only
+
+      - name: Standalone tests
+        run: php tests/standalone/run.php
+
+  checks:
+    name: Static checks and standalone tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          extensions: sodium, zip, mbstring
+          coverage: none
+          tools: none
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Install xmllint
+        run: sudo apt-get update -q && sudo apt-get install -y -q libxml2-utils
+
+      - name: Run checks
+        run: scripts/check.sh

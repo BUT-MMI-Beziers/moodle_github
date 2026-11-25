@@ -35,17 +35,24 @@ if ($hassiteconfig) {
         get_string('githubappsetup_desc', 'local_githubauth', $callbackurl->out(false))
     ));
 
+    // Saved values checked against GitHub (only when this page is displayed).
+    $settings->add(new \local_githubauth\admin\setting_configcheck(
+        'local_githubauth/configcheck',
+        get_string('configcheck', 'local_githubauth'),
+        ''
+    ));
+
     // App Slug
     $settings->add(new admin_setting_configtext(
         'local_githubauth/appslug',
         get_string('appslug', 'local_githubauth'),
         get_string('appslug_desc', 'local_githubauth'),
         '',
-        PARAM_TEXT
+        PARAM_ALPHANUMEXT
     ));
 
     // Client ID
-    $settings->add(new admin_setting_configtext(
+    $settings->add(new \local_githubauth\admin\setting_clientid(
         'local_githubauth/clientid',
         get_string('clientid', 'local_githubauth'),
         get_string('clientid_desc', 'local_githubauth'),

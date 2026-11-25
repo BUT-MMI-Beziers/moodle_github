@@ -7,8 +7,63 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+Audit and refactoring, see [docs/AUDIT.md](docs/AUDIT.md) for the full report.
+
+### Security
+- Student access tokens no longer leak into downloaded ZIPs (`.git/config`), process lists or debug output:
+  git receives the token through its environment.
+- Stored XSS fixed in the repository viewer (file and branch names) and in submission links
+  (user supplied repository URL).
+- OAuth login CSRF fixed: an authorization code is only exchanged with the session's single-use state.
+- Symlinks committed in a repository can no longer make the server package local files.
+- Access and refresh tokens are encrypted at rest with the site key (existing tokens are migrated).
+- Capability checks added to the account linking pages; repository downloads require a sesskey.
+
+### Fixed
+- Linking a GitHub account crashed on Moodle 5.x (`Undefined constant core\encryption::METHOD_OPENSSL`):
+  the OpenSSL encryption method no longer exists there.
+- A client secret or a token pasted in the Client ID setting is now refused with an explanation, instead of
+  sending users to a GitHub 404 page when they link their account. Client ID and secret are trimmed.
+- Course backup, import and copy crashed on courses containing the activity (backup code was missing).
+- Tokens were deleted on GitHub rate limits and network errors; a token is now discarded only when
+  GitHub rejects both the token and its refresh token. Concurrent refreshes are serialised.
+- ZIP downloads of private repositories always failed: the token was passed as a user name without
+  password, so git tried to prompt for a password on GitHub's 401 and died without a terminal.
+  A credential helper now provides it (works with every git version).
+- Teachers get an explicit reason when a repository cannot be read (authorisation rejected,
+  repository outside the GitHub App installation, branch deleted, GitHub unavailable).
+- Due date, cut-off date and "allow late submissions" are enforced; the opening date is enforced on
+  the submission page too. Late submissions are flagged.
+- The repository viewer and downloads show the commit recorded at submission time instead of the
+  current branch head.
+- Activity completion: the "submit a repository" rule is stored and evaluated, completion is updated
+  on submission and view-only completion works.
+- GitHub error documents are no longer treated as data; branches are verified on submission;
+  repositories and branches are paginated.
+- Grading: input validation (localised decimals), grade 0 displayed, scales supported, regrading no
+  longer wipes grades.
+- Branch selector, Codespaces link, duplicate and accented student names in downloads, redirect after
+  output on the account page, redirect loop when linking fails, HTTP timeouts.
+- Minimum Moodle version is really 3.11 (it was declared as 3.10).
+
 ### Added
-- Initial implementation of GitHub submission plugins for Moodle
+- Configuration check on the settings page: the saved slug and Client ID are checked against GitHub, which
+  reports a private app (students get a GitHub 404 page when installing it), a wrong slug, a Client ID of
+  another app or a missing Contents permission.
+- Privacy API providers (GDPR export and deletion) for both plugins; tokens of deleted users are removed.
+- Backup/restore and course reset support.
+- Submission created/updated events, instance list viewed event.
+- Activity dates on the course page, "Submissions" entry in the activity navigation.
+- "Disconnect GitHub account" button (revokes the token on GitHub).
+- `scripts/check.sh`, standalone test suite and CI workflow.
+
+### Changed
+- Account linking uses the OAuth authorisation (which always redirects back to Moodle) and only sends
+  the user to the GitHub App installation page when the app is installed nowhere.
+- Teacher links to repositories, branches and commits open the repository viewer (student's
+  authorisation); GitHub links are flagged as using the teacher's own account.
+- Repository viewer rewritten (AMD commit graph, no inline JavaScript or CSS).
+- Unused page `view_submission.php` and dead code removed.
 
 ## [1.0.0] - 2025-11-18
 

@@ -52,6 +52,7 @@ A **Moodle plugin monorepo** containing two interdependent plugins that enable s
 moodle_github/
 ├── .github/
 │   ├── workflows/
+│   │   ├── ci.yml                # Lint (PHP 7.3-8.3), static checks, standalone tests
 │   │   ├── auto-release.yml      # Automatic releases on push to main
 │   │   └── release.yml           # Manual release workflow
 │   ├── AUTOMATION.md             # Automation documentation
@@ -59,39 +60,58 @@ moodle_github/
 │
 ├── local/githubauth/             # GitHub Authentication Plugin
 │   ├── classes/
-│   │   ├── github_api.php        # GitHub API wrapper
-│   │   └── token_manager.php     # OAuth token management
-│   ├── db/
-│   │   ├── access.php            # Capability definitions
-│   │   └── install.xml           # Database schema (XMLDB)
-│   ├── lang/en/
-│   │   └── local_githubauth.php  # English language strings
-│   ├── callback.php              # OAuth callback handler
+│   │   ├── github_api.php        # GitHub REST client (status handling, pagination, validators)
+│   │   ├── token_manager.php     # Token storage (encrypted), refresh (locked), validation
+│   │   ├── oauth_session.php     # OAuth state / return URL kept in the session
+│   │   ├── observer.php          # Deletes tokens of deleted users
+│   │   └── privacy/provider.php  # GDPR provider
+│   ├── db/                       # access.php, events.php, install.xml, upgrade.php
+│   ├── lang/{en,fr}/             # Language strings (keep both in sync)
+│   ├── callback.php              # OAuth / GitHub App installation callback
 │   ├── link.php                  # Account linking page
+│   ├── lib.php                   # User preferences navigation
 │   ├── settings.php              # Admin settings page
 │   └── version.php               # Plugin metadata
 │
 ├── mod/githubsubmission/         # GitHub Submission Activity Module
+│   ├── amd/{src,build}/gitgraph.js   # Commit graph (build = copy of src, ES5)
+│   ├── backup/moodle2/           # Backup / restore
 │   ├── classes/
-│   │   ├── event/
-│   │   │   └── course_module_viewed.php  # Event definition
-│   │   └── submit_form.php       # Submission form (moodleform)
-│   ├── db/
-│   │   ├── access.php            # Capability definitions
-│   │   └── install.xml           # Database schema (XMLDB)
-│   ├── lang/en/
-│   │   └── githubsubmission.php  # English language strings
-│   ├── grading.php               # Teacher grading interface
+│   │   ├── completion/custom_completion.php
+│   │   ├── dates.php             # Activity dates on the course page
+│   │   ├── event/                # Viewed, instance list viewed, submission created/updated
+│   │   ├── form/                 # submit_form, grade_form
+│   │   ├── local/
+│   │   │   ├── github_links.php        # Safe https://github.com URL builders
+│   │   │   ├── repository_archiver.php # git clone + ZIP (token via credential helper + env, no symlinks)
+│   │   │   ├── repository_browser.php  # Files / history rendering (escaped)
+│   │   │   ├── submission_window.php   # Opening / due / cut-off rules
+│   │   │   ├── submissions.php         # Submission persistence, events, completion
+│   │   │   └── ui.php                  # Shared rendering helpers
+│   │   └── privacy/provider.php  # GDPR provider
+│   ├── db/                       # access.php, install.xml, upgrade.php
+│   ├── lang/{en,fr}/             # Language strings (keep both in sync)
+│   ├── download_all.php          # ZIP of every submission
+│   ├── download_repo.php         # ZIP of one submission (pinned to the submitted commit)
+│   ├── grade.php                 # Grade one student
+│   ├── grading.php               # Submissions list for teachers
 │   ├── index.php                 # List of instances in course
-│   ├── lib.php                   # Required Moodle functions
+│   ├── lib.php                   # Moodle callbacks (grades, completion, reset...)
 │   ├── mod_form.php              # Activity configuration form
+│   ├── repository_viewer.php     # Repository viewer (files / history)
+│   ├── styles.css                # Plugin styles (auto-loaded by Moodle)
 │   ├── submit.php                # Student submission page
 │   ├── view.php                  # Main activity view
-│   ├── view_submission.php       # View submission details
 │   └── version.php               # Plugin metadata
 │
+├── docs/AUDIT.md                 # Audit report (2026-11) and remaining technical debt
 ├── scripts/
+│   ├── check.sh                  # All checks that do not need Moodle (run before committing)
+│   ├── check_strings.py          # Language string consistency
 │   └── version-bump.sh           # Automated version management script
+├── tests/
+│   ├── standalone/run.php        # Plugin classes tested against Moodle stubs
+│   └── js/gitgraph_test.js       # Commit graph layout tests
 │
 ├── CHANGELOG.md                  # Project changelog
 ├── README.md                     # User documentation
@@ -105,7 +125,7 @@ moodle_github/
 ```php
 // In mod/githubsubmission/version.php
 $plugin->dependencies = array(
-    'local_githubauth' => 2025111800  // Must match exact version
+    'local_githubauth' => 2026110100  // Minimum version, kept equal by version-bump.sh
 );
 ```
 
@@ -568,7 +588,7 @@ defined('MOODLE_INTERNAL') || die();
 
 $plugin->component = 'local_githubauth';
 $plugin->version = 2025111803;           // Moodle version YYYYMMDDXX
-$plugin->requires = 2020110900;          // Requires Moodle 3.11
+$plugin->requires = 2021051700;          // Requires Moodle 3.11.0
 $plugin->maturity = MATURITY_STABLE;
 $plugin->release = 'v1.2.3';             // Semantic version
 ```
@@ -579,11 +599,11 @@ defined('MOODLE_INTERNAL') || die();
 
 $plugin->component = 'mod_githubsubmission';
 $plugin->version = 2025111803;           // Must match local_githubauth
-$plugin->requires = 2020110900;
+$plugin->requires = 2021051700;
 $plugin->maturity = MATURITY_STABLE;
 $plugin->release = 'v1.2.3';
 $plugin->dependencies = array(
-    'local_githubauth' => 2025111803     // Must match exactly!
+    'local_githubauth' => 2025111803     // Minimum version (kept equal by the bump script)
 );
 ```
 
@@ -612,7 +632,7 @@ Location: `scripts/version-bump.sh`
 5. Updates dependency in `mod_githubsubmission`
 6. Exports variables for GitHub Actions
 
-**IMPORTANT**: Version numbers are synchronized automatically by the CI/CD system. Do NOT manually edit `version.php` files.
+**IMPORTANT**: Version numbers are synchronized automatically by the CI/CD system. Do NOT manually edit `version.php` files, **except** when adding a `db/upgrade.php` step: bump `$plugin->version` (both plugins and the dependency, same value) to the savepoint so the upgrade runs. `scripts/check.sh` fails if a savepoint is higher than the plugin version.
 
 ### Maturity Levels
 
@@ -638,7 +658,11 @@ Stores GitHub OAuth tokens for users.
 | `id` | int(10) | Primary key |
 | `userid` | int(10) | Foreign key to `mdl_user.id` |
 | `githubusername` | varchar(255) | GitHub username |
-| `accesstoken` | text | OAuth access token (store encrypted in production) |
+| `accesstoken` | text | Access token, encrypted with `\core\encryption` |
+| `refreshtoken` | text | Refresh token (expiring GitHub App tokens), encrypted |
+| `expiresat` | int(10) | Access token expiry (NULL = never) |
+| `lastvalidated` | int(10) | Last successful validation (1 h cache) |
+| `installationid` | int(10) | GitHub App installation ID |
 | `tokentype` | varchar(50) | Token type (usually "bearer") |
 | `scope` | text | OAuth scopes granted |
 | `timecreated` | int(10) | Unix timestamp |
@@ -658,10 +682,12 @@ Activity instances.
 | `name` | varchar(255) | Activity name |
 | `intro` | text | Activity description |
 | `introformat` | int(4) | Text format (0=Moodle, 1=HTML, etc.) |
-| `grade` | int(10) | Maximum grade (0 = no grading) |
+| `grade` | int(10) | Maximum points (> 0), scale id (< 0), 0 = no grading |
+| `allowsubmissionsfromdate` | int(10) | Opening date (0 = none) |
 | `duedate` | int(10) | Due date (Unix timestamp, 0 = no due date) |
 | `cutoffdate` | int(10) | Cut-off date (Unix timestamp, 0 = none) |
 | `allowlatesubmissions` | int(2) | Allow late submissions (0 or 1) |
+| `completionsubmit` | int(1) | Completion requires a submission |
 | `timecreated` | int(10) | Unix timestamp |
 | `timemodified` | int(10) | Unix timestamp |
 
@@ -674,11 +700,11 @@ Student submissions.
 | `id` | int(10) | Primary key |
 | `githubsubmission` | int(10) | Foreign key to `githubsubmission.id` |
 | `userid` | int(10) | Foreign key to `mdl_user.id` |
-| `repositoryurl` | varchar(512) | Full repository URL |
+| `repositoryurl` | varchar(512) | Canonical URL rebuilt from owner/name (never rendered: use `github_links`) |
 | `repositoryowner` | varchar(255) | Repository owner (user/org) |
 | `repositoryname` | varchar(255) | Repository name |
 | `branch` | varchar(255) | Submitted branch name |
-| `commitsha` | varchar(40) | Commit SHA at submission time |
+| `commitsha` | varchar(40) | Commit SHA at submission time (viewer and ZIPs are pinned to it) |
 | `timesubmitted` | int(10) | Unix timestamp |
 | `timemodified` | int(10) | Unix timestamp |
 
@@ -778,21 +804,30 @@ has_capability('mod/githubsubmission:view', $context, $userid);
 
 #### 6. Token Storage
 
-**IMPORTANT**: In production, OAuth tokens should be encrypted at rest. Current implementation stores tokens in plaintext for development.
-
-**TODO for production**:
+Tokens are encrypted at rest with `\core\encryption` (site key in `$CFG->dataroot/secret/key`).
+Always go through `token_manager`, never read `local_githubauth_tokens` directly:
 
 ```php
-// Encrypt before storage
-$encrypted = encrypt_token($accesstoken);
-$DB->insert_record('local_githubauth_tokens', [
-    'accesstoken' => $encrypted
-]);
+// Valid (refreshed if needed) token record of a user, false if not linked.
+$token = \local_githubauth\token_manager::get_valid_token($userid);
 
-// Decrypt after retrieval
-$token = $DB->get_record(...);
-$decrypted = decrypt_token($token->accesstoken);
+// API client authenticated as the student (teachers pass the student's id).
+$api = \local_githubauth\token_manager::get_api_for_user($studentid);
 ```
+
+Only an HTTP 401 makes a token invalid: rate limits and network errors must never delete it.
+Never put a token in a URL or on a command line (see `repository_archiver`).
+
+A GitHub App user token only reaches repositories covered by the student's installation of the app.
+Everything a teacher opens on github.com uses the teacher's own GitHub session (404 on private repos):
+teacher-facing links must go through the repository viewer (`ui::viewer_url()`), which uses the student's token.
+
+#### 7. Untrusted GitHub Data
+
+File names, branch names, commit messages and GitHub profile fields are attacker controlled
+(git allows `<` and `>` in names). Escape everything with `s()`, build GitHub links with
+`\mod_githubsubmission\local\github_links` and validate names with the `github_api::is_valid_*`
+helpers.
 
 ### Security Capabilities
 
@@ -862,6 +897,19 @@ $capabilities = [
 ---
 
 ## Testing Guidelines
+
+### Automated Checks
+
+Run before every commit (also run by `.github/workflows/ci.yml`):
+
+```bash
+scripts/check.sh            # lint, XMLDB, version sync, language strings, JS and standalone tests
+scripts/check.sh --lint-only
+php tests/standalone/run.php --network   # also clones a public repository with real git
+```
+
+The standalone suite runs the plugin classes against Moodle stubs: it does not replace PHPUnit /
+Behat tests inside Moodle (recommended next step: `moodle-plugin-ci`).
 
 ### Manual Testing Checklist
 
@@ -1183,7 +1231,7 @@ php admin/cli/purge_caches.php
    curl -H "Authorization: Bearer TOKEN" https://api.github.com/user
    ```
 3. Re-link GitHub account
-4. Implement token refresh mechanism (TODO)
+4. Tokens are refreshed automatically when GitHub App token expiration is enabled
 
 #### Version dependency error
 
@@ -1330,5 +1378,5 @@ All of the above, plus:
 
 ---
 
-*Last Updated: 2025-11-18*
-*Version: 1.0*
+*Last Updated: 2026-11-01*
+*Version: 1.1*

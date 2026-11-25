@@ -21,8 +21,12 @@ Module d'activité qui permet :
 
 ## Compatibilité
 
-- Moodle 3.11+
-- PHP 7.3+
+- Moodle 3.11+ (4.5 LTS recommandé)
+- PHP 7.3+ avec les extensions `curl`, `zip` et `sodium`
+- Testé de bout en bout (novembre 2026) sur **Moodle 3.11.17+ / PHP 7.4 / MariaDB 10.6** et
+  **Moodle 5.2.4 / PHP 8.3 / MariaDB 11.4** ; tests autonomes sur PHP 7.3 à 8.3 en CI
+  (détails dans [docs/AUDIT.md](docs/AUDIT.md#compatibilité-vérifiée-novembre-2026))
+- `git` sur le serveur, exécutable par PHP (`proc_open`), pour les téléchargements ZIP
 
 ## Installation
 
@@ -54,29 +58,42 @@ cp -r mod/githubsubmission /path/to/moodle/mod/
    - **GitHub App name** : Moodle GitHub Integration (ou un nom de votre choix)
    - **Homepage URL** : URL de votre site Moodle
    - **Callback URL** : `https://votremoodle.com/local/githubauth/callback.php`
+   - **Request user authorization (OAuth) during installation** : **cochée**
    - **Webhook** : Décochez "Active"
 
 3. **Permissions** :
-   - Repository permissions > Contents : **Read-only**
-   - Repository permissions > Metadata : **Read-only**
-   - Account permissions > Email addresses : **Read-only**
+   - Repository permissions > Contents : **Read-only** (indispensable : sans elle, les dépôts privés renvoient 404)
+   - Repository permissions > Metadata : **Read-only** (ajoutée automatiquement)
 
-4. **Where can this GitHub App be installed?** : Choisissez selon vos besoins
-   - "Only on this account" pour usage interne
-   - "Any account" pour usage public
+4. **Where can this GitHub App be installed?** : **Any account**.
+   Chaque étudiant installe l'application sur *son* compte et choisit les dépôts accessibles :
+   un token d'étudiant n'atteint que les dépôts couverts par son installation. Avec « Only on this
+   account », les étudiants ne peuvent pas l'installer et leurs dépôts privés restent inaccessibles.
 
 5. Cliquez sur **Create GitHub App**
 
 6. Après la création :
-   - Notez le **Client ID**
+   - Notez le **slug** (dernière partie de l'URL de l'application, `github.com/apps/<slug>`)
+   - Notez le **Client ID** (en haut de la page, section *About* : 20 caractères commençant par `Iv`, à ne confondre ni avec l'*App ID*, un nombre, ni avec le secret)
    - Générez un **Client Secret** et notez-le
 
 ### 2. Configurer le plugin dans Moodle
 
 1. Accédez à **Administration du site > Plugins > Plugins locaux > GitHub Authentication**
-2. Entrez le **Client ID** de votre GitHub App
-3. Entrez le **Client Secret** de votre GitHub App
-4. Sauvegardez les paramètres
+2. Entrez le **slug** de votre GitHub App (sans slug, le plugin se comporte comme une ancienne « OAuth App »)
+3. Entrez le **Client ID** de votre GitHub App
+4. Entrez le **Client Secret** de votre GitHub App
+5. Sauvegardez les paramètres : le bloc **Vérification de la configuration** en haut de la page interroge GitHub et signale une app privée (les étudiants tombent alors sur une 404 en l'installant), un slug faux ou un Client ID qui n'appartient pas à l'app
+
+### Dépôts privés : qui accède à quoi ?
+
+- Le visualiseur de dépôt et les téléchargements ZIP utilisent **l'autorisation GitHub de l'étudiant** :
+  ils fonctionnent pour ses dépôts privés, à condition que l'application GitHub y ait accès
+  (l'étudiant choisit les dépôts lors de l'installation, et peut les modifier depuis la page de son compte).
+- Les liens « Ouvrir sur GitHub » et Codespaces s'ouvrent avec **le compte GitHub de l'enseignant** :
+  pour un dépôt privé, ils ne fonctionnent que si l'étudiant a donné accès à l'enseignant sur GitHub.
+- Si un dépôt devient inaccessible, le visualiseur et le fichier `_summary.txt` des ZIP indiquent pourquoi
+  (autorisation rejetée, dépôt hors du périmètre de l'application, branche supprimée, GitHub indisponible).
 
 ## Utilisation
 
@@ -132,45 +149,19 @@ cp -r mod/githubsubmission /path/to/moodle/mod/
 
 ## Structure des fichiers
 
-```
-moodle_github/
-├── local/
-│   └── githubauth/
-│       ├── classes/
-│       │   ├── github_api.php      # API GitHub
-│       │   └── token_manager.php   # Gestion des tokens
-│       ├── db/
-│       │   ├── access.php          # Permissions
-│       │   └── install.xml         # Schéma BDD
-│       ├── lang/
-│       │   └── en/
-│       │       └── local_githubauth.php
-│       ├── callback.php            # Callback OAuth
-│       ├── link.php                # Page de liaison de compte
-│       ├── settings.php            # Configuration
-│       └── version.php
-│
-└── mod/
-    └── githubsubmission/
-        ├── classes/
-        │   ├── event/
-        │   │   └── course_module_viewed.php
-        │   └── submit_form.php     # Formulaire de soumission
-        ├── db/
-        │   ├── access.php
-        │   └── install.xml
-        ├── lang/
-        │   └── en/
-        │       └── githubsubmission.php
-        ├── grading.php             # Interface de notation
-        ├── index.php               # Liste des instances
-        ├── lib.php                 # Fonctions principales
-        ├── mod_form.php            # Formulaire de configuration
-        ├── submit.php              # Page de soumission
-        ├── view.php                # Vue principale
-        ├── view_submission.php     # Vue d'une soumission
-        └── version.php
-```
+L'arborescence détaillée est décrite dans [CLAUDE.md](CLAUDE.md#directory-layout). En résumé :
+
+- `local/githubauth/` : liaison du compte GitHub (OAuth / GitHub App), stockage chiffré des tokens ;
+- `mod/githubsubmission/` : activité de rendu, visualiseur de dépôt, téléchargements ZIP, notation ;
+- `scripts/` et `tests/` : version, contrôles et tests exécutables sans Moodle ;
+- `docs/AUDIT.md` : rapport d'audit (novembre 2026) et dette technique restante.
+
+## Règles de remise
+
+- Avant la date d'ouverture : rendu impossible.
+- Après la date de remise : rendu fermé, sauf si « Autoriser les remises en retard » est activé (le rendu est alors marqué « En retard »).
+- Après la date limite : rendu fermé dans tous les cas.
+- Au rendu, le dernier commit de la branche est enregistré : le visualiseur et les ZIP montrent **ce commit** par défaut. Un sélecteur permet de consulter l'état actuel des branches.
 
 ## Tables de base de données
 
@@ -179,7 +170,7 @@ Stocke les tokens OAuth des utilisateurs :
 - `id` : ID unique
 - `userid` : ID de l'utilisateur Moodle
 - `githubusername` : Nom d'utilisateur GitHub
-- `accesstoken` : Token d'accès (crypté)
+- `accesstoken` / `refreshtoken` : tokens chiffrés avec la clé du site (`\core\encryption`)
 - `tokentype` : Type de token (bearer)
 - `scope` : Portée du token
 - `timecreated` : Date de création
@@ -191,7 +182,9 @@ Instances d'activités :
 - `course` : ID du cours
 - `name` : Nom de l'activité
 - `intro` : Description
-- `grade` : Note maximale
+- `grade` : Note maximale (négatif = barème)
+- `allowsubmissionsfromdate` : Date d'ouverture
+- `completionsubmit` : Achèvement au rendu
 - `duedate` : Date limite
 - `cutoffdate` : Date de fermeture
 - `allowlatesubmissions` : Autoriser les soumissions tardives
@@ -206,14 +199,17 @@ Soumissions des étudiants :
 - `repositoryname` : Nom du dépôt
 - `branch` : Branche soumise
 - `commitsha` : SHA du commit
-- `timesubmitted` : Date de soumission
+- `timesubmitted` / `timemodified` : Dates du premier et du dernier rendu
 
 ## Sécurité
 
 ### Tokens d'accès
-- Les tokens sont stockés en base de données
-- Accès restreint aux API GitHub selon les permissions OAuth
+- Les tokens sont chiffrés en base avec la clé du site (`$CFG->dataroot/secret/key`) : **conservez cette clé lors d'une migration de serveur**, sinon les étudiants devront relier leur compte
+- Ils ne sont jamais placés dans une URL ni sur une ligne de commande (le ZIP téléchargé ne contient aucun identifiant)
+- Un token n'est supprimé que si GitHub le rejette (HTTP 401) et qu'il ne peut pas être rafraîchi
+- « Déconnecter le compte GitHub » révoque le token chez GitHub
 - Portée minimale : lecture seule des dépôts
+- Données personnelles déclarées à l'API Privacy de Moodle (export et suppression RGPD)
 
 ### Permissions Moodle
 - `local/githubauth:manage` : Gérer la configuration (administrateurs)
@@ -307,6 +303,9 @@ git checkout -b feat/my-feature
 
 # Faire vos modifications
 # ...
+
+# Vérifier (lint, schémas, chaînes de langue, tests autonomes)
+scripts/check.sh
 
 # Commit avec conventional commits
 git commit -m "feat(scope): description"
