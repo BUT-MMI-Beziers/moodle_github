@@ -137,6 +137,7 @@ dépôt » dans le visualiseur → cause 4.
 | Environnement | Vérification |
 |---|---|
 | Moodle 3.11.17+ (Build 20231207), PHP 7.4.33, MariaDB 10.6, git 2.30 | Installation et scénario complet (ci-dessous) |
+| Moodle 3.11.17+, mise à jour depuis la v1.1.0 (2025121703) | `upgrade.php` sans erreur, schéma conforme, tokens en clair chiffrés et déchiffrés à l'identique (étudiants toujours liés), `completionsubmit` ajouté, URL de rendu reconstruite, note et achèvement conservés, observateur de suppression d'utilisateur actif, pages sans erreur |
 | Moodle 5.2.4, PHP 8.3.36, MariaDB 11.4 | Installation et recette manuelle (liaison OAuth, installation de l'app, rendu d'un dépôt privé) |
 | PHP 7.3, 7.4, 8.0, 8.1, 8.2, 8.3 | CI : lint et suite autonome (150 vérifications, dont un clone git réel) |
 
@@ -179,7 +180,7 @@ Moodle), PostgreSQL et le thème Classic.
 
 ## Recette manuelle (Moodle réel)
 
-- [ ] Mise à jour depuis 1.1.0 : tokens chiffrés en base, étudiants toujours liés.
+- [x] Mise à jour depuis 1.1.0 : tokens chiffrés en base, étudiants toujours liés (Moodle 3.11, novembre 2026).
 - [ ] Liaison avec slug d'App (installation) et sans slug (OAuth) ; lien forgé `callback.php?code=x` sans `state` → pas de liaison.
 - [ ] Rendu d'un dépôt privé ; branche vide ; branche inexistante (erreur).
 - [ ] En enseignant : visualiseur **et** ZIP d'un dépôt privé ; liens de dépôt/branche/commit ouvrant le visualiseur.
