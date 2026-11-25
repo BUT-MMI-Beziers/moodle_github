@@ -132,9 +132,40 @@ dépôt » dans le visualiseur → cause 4.
   - vérifier la configuration de l'application GitHub (voir « Accès aux dépôts privés ») ;
   - dans les ZIP, les liens symboliques sont des fichiers texte contenant leur cible.
 
+## Compatibilité vérifiée (novembre 2026)
+
+| Environnement | Vérification |
+|---|---|
+| Moodle 3.11.17+ (Build 20231207), PHP 7.4.33, MariaDB 10.6, git 2.30 | Installation et scénario complet (ci-dessous) |
+| Moodle 5.2.4, PHP 8.3.36, MariaDB 11.4 | Installation et recette manuelle (liaison OAuth, installation de l'app, rendu d'un dépôt privé) |
+| PHP 7.3, 7.4, 8.0, 8.1, 8.2, 8.3 | CI : lint et suite autonome (150 vérifications, dont un clone git réel) |
+
+**Analyse statique contre les sources de Moodle 3.11.18** (outil jetable, tokenizer PHP) : les 1 671
+références du code (fonctions, classes, constantes de classe, méthodes statiques) existent en 3.11, à
+deux exceptions près, protégées par `defined()` et `method_exists()` (`FEATURE_MOD_PURPOSE`, `get_suffix()`).
+Les 59 méthodes qui surchargent une classe ou une interface du cœur ont la même signature qu'en 3.11.
+Les 14 chaînes de langue du cœur utilisées existent en 3.11, ainsi que les icônes (Font Awesome).
+Les classes CSS sont doublées Bootstrap 4/5 (`mr-2 me-2`, `badge-x bg-x`).
+
+**Scénario sur Moodle 3.11** (`DEBUG_DEVELOPER`, affichage des erreurs activé, chaque page analysée
+pour les notices PHP, messages `debugging()`, exceptions et chaînes manquantes) : installation CLI et
+`check_database_schema` ; contrôle de configuration de la page de réglages ; création d'activité par
+`create_module()` **et** par le formulaire (achèvement « rendre un dépôt », élément de note) ; vues
+enseignant et étudiant, liste des instances, page de liaison, préférences ; liste des dépôts et rendu de
+`Meika-ai/test-moodle` (privé) avec l'API GitHub réelle ; visualiseur (fichiers et historique) ;
+notation 15/20 répercutée dans le carnet de notes ; achèvement passé à « terminé » ; ZIP individuel et
+global (clone authentifié avec git 2.30, sesskey exigée) ; événements journalisés ; fournisseurs RGPD ;
+suppression de l'activité (corbeille, aucun élément de note ni événement orphelin) ; sauvegarde et
+restauration du cours avec le rendu ; réinitialisation ; cron. Résultat : aucune erreur ni notice.
+
+**Non couvert sur 3.11** : la liaison OAuth elle-même (le jeton de test venait de l'instance 5.2, l'URL de
+rappel de l'instance de test n'étant pas déclarée dans l'app ; ce code ne dépend pas de la version de
+Moodle), PostgreSQL et le thème Classic.
+
 ## Dette restante et recommandations
 
-1. **Relever le minimum à Moodle 4.1+ (idéalement 4.5 LTS)** : 3.11 n'est plus maintenu depuis 2023.
+1. **Relever le minimum à Moodle 4.1+ (idéalement 4.5 LTS) dès que les sites cibles auront migré** :
+   3.11 n'est plus maintenu depuis 2023 et n'accepte que PHP 7.3 à 8.0, sans correctifs de sécurité.
    Cela permettrait de supprimer les adaptations de compatibilité (suffixe de complétion,
    `single_button`, en-tête d'activité < 4.0).
 2. **Mettre en place `moodle-plugin-ci`** (phpcs `moodle-cs`, PHPUnit, Behat) sur un vrai Moodle.

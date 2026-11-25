@@ -23,6 +23,9 @@ Module d'activité qui permet :
 
 - Moodle 3.11+ (4.5 LTS recommandé)
 - PHP 7.3+ avec les extensions `curl`, `zip` et `sodium`
+- Testé de bout en bout (novembre 2026) sur **Moodle 3.11.17+ / PHP 7.4 / MariaDB 10.6** et
+  **Moodle 5.2.4 / PHP 8.3 / MariaDB 11.4** ; tests autonomes sur PHP 7.3 à 8.3 en CI
+  (détails dans [docs/AUDIT.md](docs/AUDIT.md#compatibilité-vérifiée-novembre-2026))
 - `git` sur le serveur, exécutable par PHP (`proc_open`), pour les téléchargements ZIP
 
 ## Installation
